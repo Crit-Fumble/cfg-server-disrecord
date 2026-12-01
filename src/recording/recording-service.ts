@@ -14,6 +14,7 @@ import { nanoid } from './nanoid.js'
 import { SessionController, type EndPromptTrigger, type StopReason } from './session-controller.js'
 import { SessionRegistry, GuildConflictError, SessionNotFoundError } from './session-registry.js'
 import { CoreServerClient } from '../phone-home/core-client.js'
+import { createDiscordRest, type DiscordRest } from '../discord/discord-rest.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { InteractionDelivery } from '../gateway/interaction-delivery.js'
 import { isVoiceChannelType } from '../discord/voice-channel.js'
@@ -67,6 +68,8 @@ export class RecordingService {
    * when self-host. Shared by every SessionController this service spawns.
    */
   private readonly core: CoreServerClient
+  /** Discord REST calls: through core-server when hosted, direct otherwise. */
+  private readonly rest: DiscordRest
   /**
    * How Discord delivers this app's interactions. Null when unknown or
    * CFG-hosted (where core owns the endpoint and this question is moot).
@@ -85,6 +88,7 @@ export class RecordingService {
     private readonly settingsStore: SettingsStore,
   ) {
     this.core = new CoreServerClient(config.cfg, logger.child({ module: 'core-client' }))
+    this.rest = createDiscordRest(client, this.core)
   }
 
   /** Recorded at boot so `diagnostics()` can warn where an operator is looking. */
@@ -126,7 +130,7 @@ export class RecordingService {
 
     // Held to the guild before anything is posted (session-channels.ts).
     const channels = await resolveSessionChannels(
-      this.client,
+      this.rest,
       { guildId: req.guildId, voiceChannelId: req.voiceChannelId, textChannelId, threadId: req.threadId ?? null },
       this.logger,
     ).catch((err: unknown) => {

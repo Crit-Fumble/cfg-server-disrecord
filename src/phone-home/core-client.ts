@@ -17,6 +17,12 @@
  *        Mints a short-lived Deepgram grant token for platform-mode
  *        transcription (the platform key never enters the container).
  *
+ *   POST /api/v1/recording/discord
+ *        The worker's Discord REST calls (channel reads, thread and message
+ *        posts, speaker webhooks), relayed so core-server rate-limits them with
+ *        the rest of the platform's Discord traffic. The gateway, the voice
+ *        connection and the MP3 uploads stay direct.
+ *
  *   POST /api/v1/recording/ended
  *        Every stop, whoever started it, with the reason (and the recording's
  *        length when post-processing produced one). This is the report
@@ -102,6 +108,34 @@ export type RecordingEndReason =
  * what keeps that from ever becoming a deadlock, whatever core does.
  */
 const ENDED_REPORT_TIMEOUT_MS = 10_000
+
+/** Discord's own answer to a relayed call: its HTTP status and JSON body. */
+export interface DiscordRelayResult {
+  status: number
+  body: unknown
+}
+
+/**
+ * The relay itself refused or failed (not Discord). `reason` is the relay's
+ * `error` code (`op_not_allowed`, `invalid_body`, `outside_recording`,
+ * `installation_mismatch`, `recording_not_found`, `rate_limited`,
+ * `discord_unavailable`, `no_bot`), or `unreachable` when core-server could not
+ * be reached.
+ */
+export class DiscordRelayError extends Error {
+  constructor(
+    public readonly reason: string,
+    public readonly status: number | null,
+    /** Seconds from the relay's `Retry-After` on a 429. */
+    public readonly retryAfterSec: number | null = null,
+  ) {
+    super(`Discord relay refused: ${reason}${status ? ` (${status})` : ''}`)
+    this.name = 'DiscordRelayError'
+  }
+}
+
+/** How long a relayed Discord call may take: Discord's own timeout plus the hop. */
+const DISCORD_RELAY_TIMEOUT_MS = 15_000
 
 /** Empty policy used both as the no-op return and the unreachable-core fallback. */
 const EMPTY_POLICY: SessionPolicy = { consentedUserIds: [], speakerNames: {} }
@@ -304,6 +338,42 @@ export class CoreServerClient {
     } catch (err) {
       this.logger?.warn({ err, reason }, 'recording-ended POST threw')
     }
+  }
+
+  /**
+   * Relay one Discord REST call through core-server. A 200 carries Discord's own
+   * `status` and `body`: the caller reads a Discord failure (400 and up) from
+   * those. The relay's own refusals throw {@link DiscordRelayError}.
+   *
+   * Hosted only: a self-host client has no core-server to relay through.
+   */
+  async relayDiscord(op: string, fields: Record<string, unknown>): Promise<DiscordRelayResult> {
+    if (!this.cfg) throw new DiscordRelayError('not_hosted', null)
+    const url = this.url('/api/v1/recording/discord')
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({ installationId: this.cfg.installationId, op, ...fields }),
+        signal: AbortSignal.timeout(DISCORD_RELAY_TIMEOUT_MS),
+      })
+    } catch (err) {
+      this.logger?.warn({ err, op }, 'discord relay POST threw')
+      throw new DiscordRelayError('unreachable', null)
+    }
+    if (res.status === 200) {
+      const answer = (await res.json().catch(() => null)) as Partial<DiscordRelayResult> | null
+      if (typeof answer?.status !== 'number') throw new DiscordRelayError('bad_answer', 200)
+      return { status: answer.status, body: answer.body ?? null }
+    }
+    const refusal = (await res.json().catch(() => null)) as { error?: unknown } | null
+    const retryAfter = Number(res.headers.get('retry-after'))
+    throw new DiscordRelayError(
+      typeof refusal?.error === 'string' ? refusal.error : 'unknown',
+      res.status,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+    )
   }
 
   /**
