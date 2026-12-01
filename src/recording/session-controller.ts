@@ -1500,11 +1500,8 @@ export class SessionController {
     // just skips the link — the mp3 + VTT have already landed above.
     if (this.threadId && this.firstThreadMessageId) {
       try {
-        const channel = await p.client.channels.fetch(this.threadId)
-        if (channel && channel.isSendable()) {
-          const url = messageLink(p.discordWebBase ?? DEFAULT_DISCORD_WEB_BASE, p.guildId, this.threadId, this.firstThreadMessageId)
-          await channel.send({ content: `# [Back to Top](${url})` })
-        }
+        const url = messageLink(p.discordWebBase ?? DEFAULT_DISCORD_WEB_BASE, p.guildId, this.threadId, this.firstThreadMessageId)
+        await p.rest.postMessage(this.threadId, { content: `# [Back to Top](${url})` })
       } catch (err) {
         this.logger.warn({ err, recordingId: this.recordingId }, 'Back-to-Top link post failed (best-effort)')
       }
@@ -1781,10 +1778,7 @@ export class SessionController {
   private async postBotMessage(content: string): Promise<string | null> {
     if (!this.threadId) return null
     try {
-      const channel = await this.params.client.channels.fetch(this.threadId)
-      if (!channel || !channel.isSendable()) return null
-      const msg = await channel.send({ content })
-      return msg.id
+      return await this.params.rest.postMessage(this.threadId, { content })
     } catch (err) {
       this.logger.warn({ err, recordingId: this.recordingId }, 'bot-message caption post failed')
       return null
@@ -1794,11 +1788,7 @@ export class SessionController {
   private async editBotMessage(messageId: string, content: string): Promise<void> {
     if (!this.threadId) return
     try {
-      const channel = await this.params.client.channels.fetch(this.threadId)
-      if (!channel || !channel.isTextBased() || !('messages' in channel)) return
-      const msg = await channel.messages.fetch(messageId).catch(() => null)
-      if (!msg || !msg.editable) return
-      await msg.edit({ content })
+      await this.params.rest.editMessage(this.threadId, messageId, { content })
     } catch (err) {
       this.logger.warn({ err, recordingId: this.recordingId, messageId }, 'bot-message caption edit failed')
     }

@@ -147,6 +147,7 @@ const RESULT = {
 type Privates = {
   deliver(result: typeof RESULT): Promise<void>
   threadId: string | null
+  firstThreadMessageId: string | null
   consent: { consentedIds(): Set<string> }
 }
 function priv(c: SessionController): Privates {
@@ -205,5 +206,47 @@ describe('SessionController deliver() — attachment report-back (cs#352)', () =
     const controller = armed(core, HOSTED)
 
     await expect(priv(controller).deliver(RESULT)).resolves.toBeUndefined()
+  })
+})
+
+describe('SessionController deliver() — Back to Top link', () => {
+  function withRest(postMessage: jest.Mock): SessionController {
+    const controller = new SessionController({
+      ...baseParams(makeCore(), undefined),
+      rest: { postMessage } as never,
+    })
+    priv(controller).threadId = 'thread-123'
+    priv(controller).firstThreadMessageId = 'first-1'
+    priv(controller).consent = { consentedIds: () => new Set<string>() }
+    return controller
+  }
+
+  it('posts the link to the first thread message through rest', async () => {
+    postRecordingMock.mockResolvedValue(true)
+    const postMessage = jest.fn(async () => 'msg-2')
+    await priv(withRest(postMessage)).deliver(RESULT)
+
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    expect(postMessage).toHaveBeenCalledWith('thread-123', {
+      content: expect.stringMatching(/^# \[Back to Top\]\(https:\/\/.+\/guild-1\/thread-123\/first-1\)$/),
+    })
+  })
+
+  it('posts no link when the thread has no first message to anchor on', async () => {
+    postRecordingMock.mockResolvedValue(true)
+    const postMessage = jest.fn(async () => 'msg-2')
+    const controller = withRest(postMessage)
+    priv(controller).firstThreadMessageId = null
+    await priv(controller).deliver(RESULT)
+
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  it('a failed post of the link never breaks delivery', async () => {
+    postRecordingMock.mockResolvedValue(true)
+    const postMessage = jest.fn(async () => {
+      throw new Error('relay down')
+    })
+    await expect(priv(withRest(postMessage)).deliver(RESULT)).resolves.toBeUndefined()
   })
 })
