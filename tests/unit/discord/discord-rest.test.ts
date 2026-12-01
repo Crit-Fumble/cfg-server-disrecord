@@ -221,7 +221,15 @@ describe('DirectDiscordRest messages', () => {
     const rest = new DirectDiscordRest({ channels: { fetch } } as never)
     await expect(rest.postMessage('t-1', { content: 'hello' })).resolves.toBe('m-1')
     expect(fetch).toHaveBeenCalledWith('t-1')
-    expect(send).toHaveBeenCalledWith({ content: 'hello', components: undefined })
+    expect(send).toHaveBeenCalledWith({ content: 'hello' })
+  })
+
+  it('posts its buttons as the message components', async () => {
+    const send = jest.fn(async () => ({ id: 'm-1' }))
+    const fetch = jest.fn(async () => ({ isSendable: () => true, send }))
+    const components = [{ type: 1, components: [] }]
+    await new DirectDiscordRest({ channels: { fetch } } as never).postMessage('t-1', { content: 'hello', components })
+    expect(send).toHaveBeenCalledWith({ content: 'hello', components })
   })
 
   it('throws a DiscordRestError for a channel that is gone or cannot be posted to', async () => {
