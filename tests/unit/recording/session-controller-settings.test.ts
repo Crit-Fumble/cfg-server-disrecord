@@ -59,6 +59,7 @@ import { ChannelType } from 'discord.js'
 import { SessionController, type SessionControllerParams } from '../../../src/recording/session-controller.js'
 import { FileSettingsStore } from '../../../src/settings/settings-store.js'
 import type { CoreServerClient } from '../../../src/phone-home/core-client.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const GUILD = '100000000000000001'
 const CHANNEL = '200000000000000002'
@@ -101,9 +102,11 @@ let dir: string
 let store: FileSettingsStore
 
 async function start(overrides: Partial<SessionControllerParams> = {}): Promise<SessionController> {
+  const client = fakeClient()
   const params: SessionControllerParams = {
     recordingId: 'rec-1',
-    client: fakeClient(),
+    client,
+    rest: new DirectDiscordRest(client),
     guildId: GUILD,
     voiceChannelId: CHANNEL,
     textChannelId: 'tc-1',

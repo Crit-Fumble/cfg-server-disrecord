@@ -3,8 +3,8 @@
  * finalized mp3 + VTT into it, chunking when the mp3 is over Discord's
  * upload cap.
  *
- * Uses the container's own discord.js client (no REST-token plumbing —
- * discord.js handles it).
+ * The thread's REST calls go through DiscordRest (relayed by core-server when
+ * hosted). The MP3 uploads use the container's own discord.js client, direct.
  */
 
 import { readFile, stat } from 'node:fs/promises'
@@ -14,8 +14,8 @@ import {
   ChannelType,
   type Client,
   type GuildTextBasedChannel,
-  type TextChannel,
 } from 'discord.js'
+import type { DiscordRest } from './discord-rest.js'
 import {
   DISCORD_MAX_PART_BYTES,
   MIN_SEGMENT_SECONDS,
@@ -96,7 +96,7 @@ export function renderThreadName(
 }
 
 export async function createRecordingThread(
-  client: Client,
+  rest: DiscordRest,
   textChannelId: string,
   voiceChannelName: string,
   transcription: boolean,
@@ -106,7 +106,7 @@ export async function createRecordingThread(
   threadNameTemplate?: string,
 ): Promise<string | null> {
   try {
-    const channel = await client.channels.fetch(textChannelId)
+    const channel = await rest.readChannel(textChannelId)
     if (!channel || channel.type !== ChannelType.GuildText) {
       // ⚠️ Not "posting in channel" — the caller REFUSES to fall back
       // (session-controller's deliver()), because posting a recording outside
@@ -141,8 +141,8 @@ export async function createRecordingThread(
     // than blocking the recording thread.
     let threadName = base
     try {
-      const active = await (channel as TextChannel).threads.fetchActive()
-      threadName = nextThreadName(base, active.threads.map((t) => t.name))
+      const activeNames = await rest.activeThreadNames(textChannelId)
+      if (activeNames) threadName = nextThreadName(base, activeNames)
     } catch (listErr) {
       logger.warn({ err: listErr, textChannelId }, 'could not list active threads — using unsuffixed thread name')
     }
@@ -155,10 +155,9 @@ export async function createRecordingThread(
     // safe outcome when we can't guarantee thread privacy.
     let thread
     try {
-      thread = await (channel as TextChannel).threads.create({
+      thread = await rest.createPrivateThread(textChannelId, {
         name: threadName,
         autoArchiveDuration: 10080, // 7 days (Discord max) — keep the recording thread open a full week
-        type: ChannelType.PrivateThread,
         invitable: false,
       })
     } catch (privateLockedErr) {
@@ -166,10 +165,9 @@ export async function createRecordingThread(
         { err: privateLockedErr, textChannelId },
         'private thread w/ invitable:false failed (bot likely lacks ManageThreads) — retrying without invitable:false',
       )
-      thread = await (channel as TextChannel).threads.create({
+      thread = await rest.createPrivateThread(textChannelId, {
         name: threadName,
         autoArchiveDuration: 10080, // 7 days (Discord max) — keep the recording thread open a full week
-        type: ChannelType.PrivateThread,
       })
     }
 
@@ -180,7 +178,7 @@ export async function createRecordingThread(
     if (unique.length > 0) {
       await Promise.all(
         unique.map((userId) =>
-          thread.members.add(userId).catch((err: unknown) =>
+          rest.addThreadMember(thread.id, userId).catch((err: unknown) =>
             logger.warn({ err, userId, threadId: thread.id }, 'failed to add member to recording thread'),
           ),
         ),

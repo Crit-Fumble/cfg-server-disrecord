@@ -93,6 +93,7 @@ import { testSettingsStore } from '../../_lib/settings.js'
 import { SessionController, type SessionControllerParams, type StopReason } from '../../../src/recording/session-controller.js'
 import { processRecording } from '../../../src/recording/post-process.js'
 import type { CfgHostedConfig } from '../../../src/config.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const processRecordingMock = processRecording as unknown as jest.Mock
 
@@ -179,6 +180,7 @@ function params(
   return {
     recordingId: 'inst-1',
     client,
+    rest: new DirectDiscordRest(client),
     guildId: 'guild-1',
     voiceChannelId: 'vc-1',
     textChannelId: 'tc-1',
