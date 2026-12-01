@@ -6,6 +6,7 @@
  */
 
 import { DiscordAPIError, HTTPError } from 'discord.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 import { ChannelOutsideGuildError, resolveSessionChannels } from '../../../src/discord/session-channels.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
@@ -30,7 +31,7 @@ function client(
     const guildId = known[id]
     return guildId === null ? { id, type: 1 } : { id, type: 0, guildId }
   })
-  return { client: { channels: { fetch } } as never, fetch }
+  return { client: new DirectDiscordRest({ channels: { fetch } } as never), fetch }
 }
 
 function req(over: Partial<{ textChannelId: string; threadId: string | null }> = {}) {

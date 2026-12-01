@@ -3,13 +3,13 @@
  *
  * A start names a voice channel, a text channel (the thread's parent, and where
  * consent prompts go when there is no thread) and, sometimes, a thread to reuse.
- * The worker fetches the text channel and the thread by id alone, through the
- * client, so an id from another guild the bot is in would put the consent
- * prompts, the live transcript and the recording in that guild. They are
- * checked here, once, before the start: a channel never moves between guilds.
+ * The worker reads the text channel and the thread by id alone, so an id from
+ * another guild the bot is in would put the consent prompts, the live
+ * transcript and the recording in that guild. They are checked here, once,
+ * before the start: a channel never moves between guilds.
  *
- * The check is client.channels.fetch and the fetched channel's guildId, nothing
- * more: no permission is checked.
+ * The check is a channel read (DiscordRest.readChannel) and the channel's
+ * guildId, nothing more: no permission is checked.
  *
  *   - Known to be outside the guild (another guild's, or not a guild channel):
  *     the start is refused (ChannelOutsideGuildError).
@@ -29,7 +29,7 @@
  * which refuses a channel of another guild.
  */
 
-import { DiscordAPIError, RESTJSONErrorCodes, type Client } from 'discord.js'
+import type { DiscordRest } from './discord-rest.js'
 import type { Logger } from '../logger.js'
 
 export type SessionChannelKind = 'text channel' | 'thread'
@@ -44,20 +44,10 @@ export class ChannelOutsideGuildError extends Error {
 
 type Placement = 'in-guild' | 'outside' | 'unreadable'
 
-/** Discord's answers for a channel that is gone or that the bot cannot see. */
-const UNREADABLE_CODES: ReadonlySet<unknown> = new Set([
-  RESTJSONErrorCodes.UnknownChannel,
-  RESTJSONErrorCodes.MissingAccess,
-])
-
-async function placement(client: Client, channelId: string, guildId: string): Promise<Placement> {
-  const channel = await client.channels.fetch(channelId).catch((err: unknown) => {
-    if (err instanceof DiscordAPIError && UNREADABLE_CODES.has(err.code)) return null
-    throw err
-  })
+async function placement(rest: DiscordRest, channelId: string, guildId: string): Promise<Placement> {
+  const channel = await rest.readChannel(channelId)
   if (!channel) return 'unreadable'
-  const channelGuildId = 'guildId' in channel ? channel.guildId : null
-  return channelGuildId === guildId ? 'in-guild' : 'outside'
+  return channel.guildId === guildId ? 'in-guild' : 'outside'
 }
 
 /**
@@ -65,14 +55,14 @@ async function placement(client: Client, channelId: string, guildId: string): Pr
  * when either is known to be another guild's.
  */
 export async function resolveSessionChannels(
-  client: Client,
+  rest: DiscordRest,
   req: { guildId: string; voiceChannelId: string; textChannelId: string; threadId: string | null },
   logger: Logger,
 ): Promise<{ textChannelId: string; threadId: string | null }> {
   const { guildId, voiceChannelId } = req
   let textChannelId = req.textChannelId
   if (textChannelId !== voiceChannelId) {
-    const where = await placement(client, textChannelId, guildId)
+    const where = await placement(rest, textChannelId, guildId)
     if (where === 'outside') throw new ChannelOutsideGuildError('text channel')
     if (where === 'unreadable') {
       logger.warn({ guildId, textChannelId }, 'text channel could not be read — using the voice channel instead')
@@ -82,7 +72,7 @@ export async function resolveSessionChannels(
 
   let threadId = req.threadId
   if (threadId) {
-    const where = await placement(client, threadId, guildId)
+    const where = await placement(rest, threadId, guildId)
     if (where === 'outside') throw new ChannelOutsideGuildError('thread')
     if (where === 'unreadable') {
       logger.warn({ guildId, threadId }, 'thread to reuse could not be read — a new thread is made instead')
