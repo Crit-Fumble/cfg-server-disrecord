@@ -209,6 +209,21 @@ describe('SessionController deliver() — attachment report-back (cs#352)', () =
   })
 })
 
+describe('SessionController deliver() — the rest the recording is posted through', () => {
+  it('hands its own rest to postRecording, so the notices beside the upload are relayed when hosted', async () => {
+    postRecordingMock.mockResolvedValue(true)
+    const rest = { postMessage: jest.fn(async () => 'msg-2') }
+    const controller = new SessionController({ ...baseParams(makeCore(), undefined), rest: rest as never })
+    priv(controller).threadId = 'thread-123'
+    priv(controller).consent = { consentedIds: () => new Set<string>() }
+
+    await priv(controller).deliver(RESULT)
+
+    expect(postRecordingMock.mock.calls[0]?.[1]).toBe(rest)
+    expect(postRecordingMock.mock.calls[0]?.[2]).toBe('thread-123')
+  })
+})
+
 describe('SessionController deliver() — Back to Top link', () => {
   function withRest(postMessage: jest.Mock): SessionController {
     const controller = new SessionController({
