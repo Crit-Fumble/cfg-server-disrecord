@@ -67,6 +67,7 @@ import { testSettingsStore } from '../../_lib/settings.js'
 import { join } from 'node:path'
 import { SessionController, type SessionControllerParams } from '../../../src/recording/session-controller.js'
 import type { CfgHostedConfig } from '../../../src/config.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const silentLogger = {
   info: jest.fn(),
@@ -116,9 +117,11 @@ function makeCore(insufficientByType: Partial<Record<'server_uptime' | 'transcri
 type FakeCore = ReturnType<typeof makeCore>
 
 function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionControllerParams {
+  const client = fakeClient()
   return {
     recordingId: 'rec-1',
-    client: fakeClient(),
+    client,
+    rest: new DirectDiscordRest(client),
     guildId: 'guild-1',
     voiceChannelId: 'vc-1',
     textChannelId: 'tc-1',

@@ -142,6 +142,7 @@ function baseParams(overrides: Partial<SessionControllerParams> = {}): SessionCo
   return {
     recordingId: 'rec-1',
     client: fakeClient(['u-speaker', 'u-listener']),
+    rest: {} as never,
     guildId: 'guild-1',
     voiceChannelId: 'vc-1',
     textChannelId: 'tc-1',

@@ -66,6 +66,7 @@ import { FileConsentStore, type ConsentStore } from '../consent/consent-store.js
 import type { ChannelSettings, SettingsStore } from '../settings/settings-store.js'
 import { processRecording } from './post-process.js'
 import { ChunkRecorder, type ChunkInfo } from './chunk-recorder.js'
+import type { DiscordRest } from '../discord/discord-rest.js'
 import { createRecordingThread, postChunk, postRecording, tempDirOf } from '../discord/thread-poster.js'
 import { SpeakerWebhookManager } from '../discord/speaker-webhook.js'
 import { DEFAULT_DISCORD_WEB_BASE, messageLink } from '../discord/endpoints.js'
@@ -175,6 +176,8 @@ export type SessionStatus = 'starting' | 'recording' | 'paused' | 'stopping' | '
 export interface SessionControllerParams {
   recordingId: string
   client: Client
+  /** The worker's Discord REST calls: through core-server's relay when hosted. */
+  rest: DiscordRest
   guildId: string
   voiceChannelId: string
   /** Text channel for the thread + consent prompt. Defaults to voice channel. */
@@ -656,7 +659,7 @@ export class SessionController {
       )
     } else {
       this.threadId = await createRecordingThread(
-        p.client,
+        p.rest,
         p.textChannelId,
         voiceChannelName,
         p.transcription,

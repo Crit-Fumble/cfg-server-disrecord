@@ -63,6 +63,7 @@ import {
   SessionController,
   type SessionControllerParams,
 } from '../../../src/recording/session-controller.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const silentLogger = {
   info: jest.fn(),
@@ -72,19 +73,21 @@ const silentLogger = {
 } as never
 
 function baseParams(): SessionControllerParams {
+  const client = {
+    on: jest.fn(),
+    off: jest.fn(),
+    user: { id: 'bot-self' },
+    channels: {
+      fetch: jest.fn(async () => ({
+        isSendable: () => true,
+        send: jest.fn(async () => ({ id: 'msg-1' })),
+      })),
+    },
+  } as never
   return {
     recordingId: 'rec-1',
-    client: {
-      on: jest.fn(),
-      off: jest.fn(),
-      user: { id: 'bot-self' },
-      channels: {
-        fetch: jest.fn(async () => ({
-          isSendable: () => true,
-          send: jest.fn(async () => ({ id: 'msg-1' })),
-        })),
-      },
-    } as never,
+    client,
+    rest: new DirectDiscordRest(client),
     guildId: 'guild-1',
     voiceChannelId: 'vc-1',
     textChannelId: 'tc-1',

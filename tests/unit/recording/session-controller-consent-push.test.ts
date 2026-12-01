@@ -65,6 +65,7 @@ import {
 } from '../../../src/recording/session-controller.js'
 import type { CfgHostedConfig } from '../../../src/config.js'
 import type { ConsentManager } from '../../../src/consent/consent-manager.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const silentLogger = {
   info: jest.fn(),
@@ -106,9 +107,11 @@ function fakeCore() {
 }
 
 function baseParams(cfg: CfgHostedConfig | undefined): SessionControllerParams {
+  const client = fakeClient()
   return {
     recordingId: 'rec-1',
-    client: fakeClient(),
+    client,
+    rest: new DirectDiscordRest(client),
     guildId: 'guild-1',
     voiceChannelId: 'vc-1',
     textChannelId: 'tc-1',

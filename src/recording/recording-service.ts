@@ -148,6 +148,7 @@ export class RecordingService {
     const controller = new SessionController({
       recordingId,
       client: this.client,
+      rest: this.rest,
       guildId: req.guildId,
       voiceChannelId: req.voiceChannelId,
       textChannelId: channels.textChannelId,

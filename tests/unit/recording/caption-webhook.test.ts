@@ -55,24 +55,27 @@ import { testSettingsStore } from '../../_lib/settings.js'
 import { RecordingSession } from '../../../src/recording/recording-session.js'
 import { SpeakerWebhookManager } from '../../../src/discord/speaker-webhook.js'
 import { SessionController, type SessionControllerParams } from '../../../src/recording/session-controller.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const silentLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 
 function baseParams(): SessionControllerParams {
+  const client = {
+    on: jest.fn(),
+    off: jest.fn(),
+    user: { id: 'bot-self' },
+    users: { fetch: jest.fn(async () => { throw new Error('no avatar in tests') }) },
+    channels: {
+      fetch: jest.fn(async () => ({
+        isSendable: () => true,
+        send: jest.fn(async () => ({ id: 'msg-1' })),
+      })),
+    },
+  } as never
   return {
     recordingId: 'rec-1',
-    client: {
-      on: jest.fn(),
-      off: jest.fn(),
-      user: { id: 'bot-self' },
-      users: { fetch: jest.fn(async () => { throw new Error('no avatar in tests') }) },
-      channels: {
-        fetch: jest.fn(async () => ({
-          isSendable: () => true,
-          send: jest.fn(async () => ({ id: 'msg-1' })),
-        })),
-      },
-    } as never,
+    client,
+    rest: new DirectDiscordRest(client),
     guildId: 'guild-1',
     voiceChannelId: 'vc-1',
     textChannelId: 'tc-1',
