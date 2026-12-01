@@ -39,6 +39,11 @@ function clientWith(channel: unknown) {
   return { channels: { fetch: jest.fn(async () => channel) } } as never
 }
 
+/** The DiscordRest the text notices go through. */
+function restWith(postMessage: jest.Mock = jest.fn(async () => 'notice-1')) {
+  return { postMessage } as never
+}
+
 function sendableChannel(send: jest.Mock = jest.fn(async () => ({ id: 'msg-1' }))) {
   return { isSendable: () => true, send }
 }
@@ -71,6 +76,7 @@ describe('postRecording result (cs#352)', () => {
     const send = jest.fn(async () => ({ id: 'msg-1' }))
     const posted = await postRecording(
       clientWith(sendableChannel(send)),
+      restWith(),
       'thread-1',
       'rec-1',
       tempDir,
@@ -86,6 +92,7 @@ describe('postRecording result (cs#352)', () => {
   it('returns false when the target is not sendable, without sending anything', async () => {
     const posted = await postRecording(
       clientWith(null),
+      restWith(),
       'thread-1',
       'rec-1',
       tempDir,
@@ -101,8 +108,37 @@ describe('postRecording result (cs#352)', () => {
     const send = jest.fn(async () => {
       throw new Error('413 payload too large (test)')
     })
+    const postMessage = jest.fn(async () => 'notice-1')
     const posted = await postRecording(
       clientWith(sendableChannel(send)),
+      restWith(postMessage),
+      'thread-1',
+      'rec-1',
+      tempDir,
+      smallResult(),
+      [],
+      new Set<string>(),
+      silentLogger,
+    )
+    expect(posted).toBe(false)
+    // The upload went direct (and failed); the notice went through rest, not the channel.
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    expect(postMessage).toHaveBeenCalledWith('thread-1', {
+      content: '**Recording part 1 too large** — recording id `rec-1`.',
+    })
+  })
+
+  it('still returns false when the notice for a failed part cannot be posted', async () => {
+    const send = jest.fn(async () => {
+      throw new Error('413 payload too large (test)')
+    })
+    const postMessage = jest.fn(async () => {
+      throw new Error('relay down (test)')
+    })
+    const posted = await postRecording(
+      clientWith(sendableChannel(send)),
+      restWith(postMessage),
       'thread-1',
       'rec-1',
       tempDir,
@@ -116,6 +152,7 @@ describe('postRecording result (cs#352)', () => {
 
   it('returns false when splitting an over-cap mp3 fails', async () => {
     const send = jest.fn(async () => ({ id: 'msg-1' }))
+    const postMessage = jest.fn(async () => 'notice-1')
     // Two captions with a real gap: the pause finder runs off caption data,
     // keeping ffmpeg's silencedetect out of the unit test entirely.
     const captions: CaptionEntry[] = [
@@ -124,6 +161,7 @@ describe('postRecording result (cs#352)', () => {
     ]
     const posted = await postRecording(
       clientWith(sendableChannel(send)),
+      restWith(postMessage),
       'thread-1',
       'rec-1',
       tempDir,
@@ -133,7 +171,11 @@ describe('postRecording result (cs#352)', () => {
       silentLogger,
     )
     expect(posted).toBe(false)
-    // Only the "too large to embed" notice went out — no recording part did.
-    expect(send).toHaveBeenCalledTimes(1)
+    // Only the "too large to embed" notice went out, through rest — no recording part did.
+    expect(send).not.toHaveBeenCalled()
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    expect(postMessage).toHaveBeenCalledWith('thread-1', {
+      content: expect.stringContaining('**Recording too large to embed** — recording id `rec-1`'),
+    })
   })
 })

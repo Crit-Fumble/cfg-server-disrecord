@@ -1469,6 +1469,7 @@ export class SessionController {
     )
     const posted = await postRecording(
       p.client,
+      p.rest,
       this.threadId,
       this.recordingId,
       tempDirOf(result.mp3Path),

@@ -3,8 +3,9 @@
  * finalized mp3 + VTT into it, chunking when the mp3 is over Discord's
  * upload cap.
  *
- * The thread's REST calls go through DiscordRest (relayed by core-server when
- * hosted). The MP3 uploads use the container's own discord.js client, direct.
+ * The thread's REST calls, and the text notices beside the uploads, go through
+ * DiscordRest (relayed by core-server when hosted). The MP3 uploads use the
+ * container's own discord.js client, direct.
  */
 
 import { readFile, stat } from 'node:fs/promises'
@@ -212,6 +213,7 @@ export async function createRecordingThread(
  */
 export async function postRecording(
   client: Client,
+  rest: DiscordRest,
   channelId: string,
   recordingId: string,
   tempDir: string,
@@ -258,9 +260,9 @@ export async function postRecording(
       logger.info({ recordingId, partCount: parts.length }, 'recording split for Discord upload')
     } catch (err) {
       logger.error({ err, recordingId }, 'failed to split large recording')
-      await (channel as GuildTextBasedChannel).send(
-        `**Recording too large to embed** — recording id \`${recordingId}\` (${(result.sizeBytes / 1_048_576).toFixed(1)} MB).`,
-      )
+      await rest.postMessage(channelId, {
+        content: `**Recording too large to embed** — recording id \`${recordingId}\` (${(result.sizeBytes / 1_048_576).toFixed(1)} MB).`,
+      })
       return false
     }
   } else {
@@ -312,8 +314,8 @@ export async function postRecording(
       await (channel as GuildTextBasedChannel).send({ content: header, files })
     } catch (err) {
       logger.error({ err, recordingId, part: i + 1, total }, 'failed to upload recording part')
-      await (channel as GuildTextBasedChannel)
-        .send(`**Recording part ${i + 1} too large** — recording id \`${recordingId}\`.`)
+      await rest
+        .postMessage(channelId, { content: `**Recording part ${i + 1} too large** — recording id \`${recordingId}\`.` })
         .catch(() => {})
       return false
     }
