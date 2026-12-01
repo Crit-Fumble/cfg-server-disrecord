@@ -178,6 +178,87 @@ describe('DirectDiscordRest threads', () => {
   })
 })
 
+describe('RelayDiscordRest messages', () => {
+  it('posts through message.post, with its buttons as components, and answers the message id', async () => {
+    const relay = jest.fn(async (_op: string, _fields: Record<string, unknown>) => ({
+      status: 200,
+      body: { id: 'm-1' },
+    }))
+    const rest = relayOf(relay)
+    const components = [{ type: 1, components: [] }]
+    await expect(rest.postMessage('t-1', { content: 'hello', components })).resolves.toBe('m-1')
+    expect(relay).toHaveBeenLastCalledWith('message.post', { channelId: 't-1', content: 'hello', components })
+    await rest.postMessage('t-1', { content: 'hello' })
+    expect(relay.mock.calls[1][1]).not.toHaveProperty('components')
+  })
+
+  it('throws when the answer carries no message id, and when Discord refuses the post', async () => {
+    const empty = jest.fn(async () => ({ status: 200, body: {} }))
+    await expect(relayOf(empty).postMessage('t-1', { content: 'x' })).rejects.toBeInstanceOf(DiscordRestError)
+    const refused = jest.fn(async () => ({ status: 403, body: { code: 50013, message: 'Missing Permissions' } }))
+    await expect(relayOf(refused).postMessage('t-1', { content: 'x' })).rejects.toMatchObject({
+      status: 403,
+      code: 50013,
+    })
+  })
+
+  it('edits through message.edit, and a message Discord no longer has throws', async () => {
+    const ok = jest.fn(async () => ({ status: 200, body: { id: 'm-1' } }))
+    await relayOf(ok).editMessage('t-1', 'm-1', { content: 'new', components: [] })
+    expect(ok).toHaveBeenCalledWith('message.edit', { channelId: 't-1', messageId: 'm-1', content: 'new', components: [] })
+    const gone = jest.fn(async () => ({ status: 404, body: { code: 10008, message: 'Unknown Message' } }))
+    await expect(relayOf(gone).editMessage('t-1', 'm-1', { content: 'new' })).rejects.toMatchObject({
+      status: 404,
+      code: 10008,
+    })
+  })
+})
+
+describe('DirectDiscordRest messages', () => {
+  it('posts with discord.js and answers the message id', async () => {
+    const send = jest.fn(async () => ({ id: 'm-1' }))
+    const fetch = jest.fn(async () => ({ isSendable: () => true, send }))
+    const rest = new DirectDiscordRest({ channels: { fetch } } as never)
+    await expect(rest.postMessage('t-1', { content: 'hello' })).resolves.toBe('m-1')
+    expect(fetch).toHaveBeenCalledWith('t-1')
+    expect(send).toHaveBeenCalledWith({ content: 'hello', components: undefined })
+  })
+
+  it('throws a DiscordRestError for a channel that is gone or cannot be posted to', async () => {
+    const gone = new DirectDiscordRest({ channels: { fetch: jest.fn(async () => null) } } as never)
+    await expect(gone.postMessage('t-1', { content: 'x' })).rejects.toMatchObject({ status: 404, code: 10003 })
+    const mute = new DirectDiscordRest({ channels: { fetch: jest.fn(async () => ({ isSendable: () => false })) } } as never)
+    await expect(mute.postMessage('t-1', { content: 'x' })).rejects.toBeInstanceOf(DiscordRestError)
+  })
+
+  it('edits the fetched message with the new content and components', async () => {
+    const edit = jest.fn(async () => undefined)
+    const messages = { fetch: jest.fn(async () => ({ editable: true, edit })) }
+    const fetch = jest.fn(async () => ({ isTextBased: () => true, messages }))
+    await new DirectDiscordRest({ channels: { fetch } } as never).editMessage('t-1', 'm-1', {
+      content: 'new',
+      components: [],
+    })
+    expect(messages.fetch).toHaveBeenCalledWith('m-1')
+    expect(edit).toHaveBeenCalledWith({ content: 'new', components: [] })
+  })
+
+  it('throws a DiscordRestError for a message that is gone or not the bot’s to edit', async () => {
+    const edit = jest.fn()
+    const rest = (message: unknown) =>
+      new DirectDiscordRest({
+        channels: {
+          fetch: jest.fn(async () => ({ isTextBased: () => true, messages: { fetch: jest.fn(async () => message) } })),
+        },
+      } as never)
+    await expect(rest(null).editMessage('t-1', 'm-1', { content: 'x' })).rejects.toMatchObject({ status: 404, code: 10008 })
+    await expect(rest({ editable: false, edit }).editMessage('t-1', 'm-1', { content: 'x' })).rejects.toBeInstanceOf(
+      DiscordRestError,
+    )
+    expect(edit).not.toHaveBeenCalled()
+  })
+})
+
 describe('createDiscordRest', () => {
   it('is the relay when core-server hosts the worker, discord.js otherwise', () => {
     const client = {} as never

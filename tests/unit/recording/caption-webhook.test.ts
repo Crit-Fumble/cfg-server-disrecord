@@ -158,3 +158,31 @@ it('edits a caption posted through the speaker webhook through that webhook', as
   expect(webhook.editMessage).toHaveBeenCalledWith('wh-msg-1', { content: 'Alright. We were', threadId: 'thread-123' })
   expect(editBot).not.toHaveBeenCalled()
 })
+
+it('posts and edits a caption as the bot through rest', async () => {
+  const postMessage = jest.fn(async () => 'bot-9')
+  const editMessage = jest.fn(async () => undefined)
+  const controller = new SessionController({ ...baseParams(), rest: { postMessage, editMessage } as never })
+  await controller.start()
+  priv(controller).threadId = 'thread-123'
+
+  expect(await priv(controller).postBotMessage('**Mumbley:** Alright.')).toBe('bot-9')
+  expect(postMessage).toHaveBeenCalledWith('thread-123', { content: '**Mumbley:** Alright.' })
+  await priv(controller).editBotMessage('bot-9', 'Alright. We were')
+  expect(editMessage).toHaveBeenCalledWith('thread-123', 'bot-9', { content: 'Alright. We were' })
+})
+
+it('answers no message id when rest cannot post the caption, and a failed edit throws nothing', async () => {
+  const postMessage = jest.fn(async () => {
+    throw new Error('relay down')
+  })
+  const editMessage = jest.fn(async () => {
+    throw new Error('relay down')
+  })
+  const controller = new SessionController({ ...baseParams(), rest: { postMessage, editMessage } as never })
+  await controller.start()
+  priv(controller).threadId = 'thread-123'
+
+  expect(await priv(controller).postBotMessage('x')).toBeNull()
+  await expect(priv(controller).editBotMessage('bot-9', 'y')).resolves.toBeUndefined()
+})

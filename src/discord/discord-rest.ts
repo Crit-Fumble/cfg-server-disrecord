@@ -58,6 +58,12 @@ export interface PrivateThreadOptions {
   invitable?: false
 }
 
+/** The words of a bot message, and the button rows under it (Discord's JSON, as `.toJSON()` gives it). */
+export interface MessageBody {
+  content: string
+  components?: unknown[]
+}
+
 export interface DiscordRest {
   /**
    * Read a channel or thread by id. Resolves null when it is gone or hidden
@@ -82,6 +88,18 @@ export interface DiscordRest {
    * caller names the thread without a suffix.
    */
   activeThreadNames(channelId: string): Promise<string[] | null>
+
+  /**
+   * Post a message as the bot into a channel or thread; resolves its id.
+   * Throws {@link DiscordRestError} when it cannot be posted.
+   */
+  postMessage(channelId: string, body: MessageBody): Promise<string>
+
+  /**
+   * Edit one of the bot's own messages. Throws {@link DiscordRestError} when
+   * the message is gone or is not the bot's.
+   */
+  editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void>
 }
 
 /** Discord's answers for a channel that is gone or that the bot cannot see. */
@@ -131,6 +149,21 @@ export class DirectDiscordRest implements DiscordRest {
   async activeThreadNames(channelId: string): Promise<string[]> {
     const active = await (await this.parent(channelId)).threads.fetchActive()
     return active.threads.map((t) => t.name)
+  }
+
+  async postMessage(channelId: string, body: MessageBody): Promise<string> {
+    const channel = await this.client.channels.fetch(channelId)
+    if (!channel?.isSendable()) throw new DiscordRestError('channel not sendable', RESTJSONErrorCodes.UnknownChannel, 404)
+    const message = await channel.send({ content: body.content, components: body.components as never })
+    return message.id
+  }
+
+  async editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void> {
+    const channel = await this.client.channels.fetch(channelId)
+    const message =
+      channel?.isTextBased() && 'messages' in channel ? await channel.messages.fetch(messageId).catch(() => null) : null
+    if (!message?.editable) throw new DiscordRestError('message not found', RESTJSONErrorCodes.UnknownMessage, 404)
+    await message.edit({ content: body.content, components: body.components as never })
   }
 }
 
@@ -198,6 +231,16 @@ export class RelayDiscordRest implements DiscordRest {
   /** The relay has no op to list a channel's threads. */
   async activeThreadNames(): Promise<null> {
     return null
+  }
+
+  async postMessage(channelId: string, body: MessageBody): Promise<string> {
+    const message = (await this.call('message.post', { channelId, ...body })) as { id?: unknown } | null
+    if (typeof message?.id !== 'string') throw new DiscordRestError('message.post: the answer has no message id', null, null)
+    return message.id
+  }
+
+  async editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void> {
+    await this.call('message.edit', { channelId, messageId, ...body })
   }
 }
 
