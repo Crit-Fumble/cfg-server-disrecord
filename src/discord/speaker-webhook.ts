@@ -49,8 +49,8 @@
  * caller should fall back to posting via the bot's own user.
  */
 
-import type { Client, TextChannel, Webhook } from 'discord.js'
 import type { Logger } from '../logger.js'
+import type { DiscordRest, WebhookRef } from './discord-rest.js'
 
 /** Discord per-channel webhook cap (shared across all integrations). */
 const MAX_WEBHOOKS_PER_CHANNEL = 15
@@ -90,6 +90,14 @@ export interface SpeakerIdentity {
   avatarURL: string | null
 }
 
+/** A speaker's webhook, ready to send and edit captions as them. */
+export interface SpeakerWebhook {
+  /** Send a caption into the recording thread; resolves the new message's id. */
+  send(message: { content: string; username: string; avatarURL?: string; threadId: string }): Promise<{ id: string }>
+  /** Edit a caption this webhook sent. */
+  editMessage(messageId: string, edit: { content: string; threadId: string }): Promise<void>
+}
+
 export interface WebhookAuditEntry {
   id: string
   name: string
@@ -111,7 +119,7 @@ export interface SweepResult {
 }
 
 export class SpeakerWebhookManager {
-  private readonly cache = new Map<string, Webhook>()
+  private readonly cache = new Map<string, WebhookRef>()
   private capReached = false
   /**
    * `true` once we've confirmed the bot can manage webhooks here (any
@@ -123,7 +131,7 @@ export class SpeakerWebhookManager {
   private canManage: boolean | null = null
 
   constructor(
-    private readonly client: Client,
+    private readonly rest: DiscordRest,
     private readonly parentChannelId: string,
     private readonly recordingId: string,
     private readonly logger: Logger,
@@ -176,7 +184,7 @@ export class SpeakerWebhookManager {
       }
       // Stale recording webhook from a prior session.
       try {
-        await w.delete(`ReSesh sweep (${reason}) — stale recording webhook from a prior session`)
+        await this.rest.deleteWebhook(w, `ReSesh sweep (${reason}) — stale recording webhook from a prior session`)
         result.deleted++
       } catch (err) {
         this.logger.warn({ err, webhookId: w.id, name: w.name }, 'stale webhook delete failed (best-effort)')
@@ -214,31 +222,30 @@ export class SpeakerWebhookManager {
    * null when the bot can't manage webhooks here OR the channel hit its
    * webhook cap — caller should fall back to bot messages in that case.
    */
-  async getOrCreate(identity: SpeakerIdentity): Promise<Webhook | null> {
+  async getOrCreate(identity: SpeakerIdentity): Promise<SpeakerWebhook | null> {
     const cached = this.cache.get(identity.speakerId)
-    if (cached) return cached
+    if (cached) return this.handle(cached)
     if (this.canManage === false) return null
     if (this.capReached) return null
 
-    const channel = await this.client.channels.fetch(this.parentChannelId).catch(() => null)
+    const channel = await this.rest.readChannel(this.parentChannelId).catch(() => null)
     if (!channel || !this.isWebhookCapableTextChannel(channel)) {
       this.canManage = false
       return null
     }
-    const text = channel as TextChannel
 
     // Look for a webhook we created in a prior op (e.g. earlier in this
     // same session if the cache was reset). Not the same as
     // sweepStale-and-reuse — we only reuse webhooks for THIS session.
-    let webhook: Webhook | null = null
+    let webhook: WebhookRef | null = null
     try {
-      const existing = await text.fetchWebhooks()
+      const existing = await this.rest.listWebhooks(this.parentChannelId)
       this.canManage = true
       webhook = existing.find((w) => w.name === webhookName(this.recordingId, identity.speakerId)) ?? null
-      if (!webhook && existing.size >= MAX_WEBHOOKS_PER_CHANNEL) {
+      if (!webhook && existing.length >= MAX_WEBHOOKS_PER_CHANNEL) {
         this.capReached = true
         this.logger.warn(
-          { parentChannelId: this.parentChannelId, count: existing.size },
+          { parentChannelId: this.parentChannelId, count: existing.length },
           'channel at webhook cap — falling back to bot messages for remaining speakers',
         )
         return null
@@ -254,11 +261,11 @@ export class SpeakerWebhookManager {
 
     if (!webhook) {
       try {
-        webhook = await text.createWebhook({
-          name: webhookName(this.recordingId, identity.speakerId),
-          avatar: identity.avatarURL ?? undefined,
-          reason: `ReSesh recording ${this.recordingId} — per-speaker caption webhook`,
-        })
+        webhook = await this.rest.createWebhook(
+          this.parentChannelId,
+          webhookName(this.recordingId, identity.speakerId),
+          `ReSesh recording ${this.recordingId} — per-speaker caption webhook`,
+        )
       } catch (err) {
         this.logger.warn(
           { err, speakerId: identity.speakerId, parentChannelId: this.parentChannelId },
@@ -269,7 +276,21 @@ export class SpeakerWebhookManager {
     }
 
     this.cache.set(identity.speakerId, webhook)
-    return webhook
+    return this.handle(webhook)
+  }
+
+  private handle(webhook: WebhookRef): SpeakerWebhook {
+    return {
+      send: async (message) => ({
+        id: await this.rest.executeWebhook(webhook, {
+          content: message.content,
+          username: message.username,
+          avatarUrl: message.avatarURL,
+          threadId: message.threadId,
+        }),
+      }),
+      editMessage: (messageId, edit) => this.rest.editWebhookMessage(webhook, messageId, edit),
+    }
   }
 
   /** Delete every webhook this manager created. Best-effort. */
@@ -278,7 +299,7 @@ export class SpeakerWebhookManager {
     this.cache.clear()
     await Promise.all(
       webhooks.map((w) =>
-        w.delete(`ReSesh recording ${this.recordingId} ended`).catch((err: unknown) =>
+        this.rest.deleteWebhook(w, `ReSesh recording ${this.recordingId} ended`).catch((err: unknown) =>
           this.logger.warn({ err, webhookId: w.id }, 'webhook delete failed (best-effort)'),
         ),
       ),
@@ -286,18 +307,17 @@ export class SpeakerWebhookManager {
   }
 
   /** Shared fetch path. Returns null on any error (canManage flipped). */
-  private async fetchExistingWebhooks(): Promise<Webhook[] | null> {
+  private async fetchExistingWebhooks(): Promise<WebhookRef[] | null> {
     if (this.canManage === false) return null
-    const channel = await this.client.channels.fetch(this.parentChannelId).catch(() => null)
+    const channel = await this.rest.readChannel(this.parentChannelId).catch(() => null)
     if (!channel || !this.isWebhookCapableTextChannel(channel)) {
       this.canManage = false
       return null
     }
-    const text = channel as TextChannel
     try {
-      const existing = await text.fetchWebhooks()
+      const existing = await this.rest.listWebhooks(this.parentChannelId)
       this.canManage = true
-      return Array.from(existing.values())
+      return existing
     } catch (err) {
       this.canManage = false
       this.logger.warn(
@@ -308,7 +328,7 @@ export class SpeakerWebhookManager {
     }
   }
 
-  private isWebhookCapableTextChannel(channel: { type: number }): boolean {
+  private isWebhookCapableTextChannel(channel: { type: number | null }): boolean {
     // ChannelType.GuildText === 0; webhooks live on parent text channels.
     return channel.type === 0
   }
