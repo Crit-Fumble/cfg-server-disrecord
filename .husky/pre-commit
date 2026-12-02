@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+set -e
+
+# Secret scan. Fails closed: no gitleaks, no commit. .gitleaks.toml adds the Foundry license key to gitleaks' default rules.
+if ! command -v gitleaks > /dev/null 2>&1; then
+  echo "gitleaks is not installed, so nothing scanned this commit for secrets: https://github.com/gitleaks/gitleaks"
+  exit 1
+fi
+gitleaks protect --staged --config .gitleaks.toml --redact --no-banner
