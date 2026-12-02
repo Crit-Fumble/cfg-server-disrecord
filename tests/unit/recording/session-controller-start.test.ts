@@ -91,6 +91,7 @@ import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
 import { SessionController, type SessionControllerParams } from '../../../src/recording/session-controller.js'
 import { ConsentManager } from '../../../src/consent/consent-manager.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 import type { CoreServerClient } from '../../../src/phone-home/core-client.js'
 import type { CfgHostedConfig } from '../../../src/config.js'
 
@@ -253,6 +254,18 @@ describe('SessionController.start() — issue #5 (revised)', () => {
     ).toBe('start-msg-1')
 
     postSessionStartSpy.mockRestore()
+  })
+
+  it('posts the announcement through the controller\'s rest, not the client', async () => {
+    const rest = { postMessage: jest.fn(async () => 'start-msg-rest'), addThreadMember: jest.fn(async () => undefined) }
+
+    const controller = new SessionController(baseParams({ rest: rest as never }))
+    await controller.start()
+
+    expect(rest.postMessage).toHaveBeenCalledWith('thread-123', expect.objectContaining({ content: expect.stringContaining('starting a session recording') }))
+    expect(
+      (controller as unknown as { firstThreadMessageId: string | null }).firstThreadMessageId,
+    ).toBe('start-msg-rest')
   })
 
   it('passes the voice members as the announcement mention list when there is no invoker', async () => {
@@ -428,6 +441,7 @@ describe('ConsentManager — thread-gated consent (no parent leak)', () => {
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client,
+      rest: new DirectDiscordRest(client),
       textChannelId: 'tc-parent',
       logger: silentLogger,
     })
@@ -541,6 +555,7 @@ describe('ConsentManager.postSessionStart — invoker-independent (issue #5)', (
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client,
+      rest: new DirectDiscordRest(client),
       textChannelId: 'tc-1',
       logger: silentLogger,
     })
@@ -554,6 +569,7 @@ describe('ConsentManager.postSessionStart — invoker-independent (issue #5)', (
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client,
+      rest: new DirectDiscordRest(client),
       textChannelId: 'tc-1',
       logger: silentLogger,
     })
@@ -568,6 +584,7 @@ describe('ConsentManager.postSessionStart — invoker-independent (issue #5)', (
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client,
+      rest: new DirectDiscordRest(client),
       textChannelId: 'tc-1',
       logger: silentLogger,
     })

@@ -25,6 +25,7 @@ import {
   type Client,
   type Interaction,
 } from 'discord.js'
+import type { DiscordRest } from '../discord/discord-rest.js'
 import type { Logger } from '../logger.js'
 import type { PersistentConsentStatus } from './consent-store.js'
 
@@ -46,7 +47,10 @@ export interface ConsentManagerParams {
    * and the local recordingId works there.
    */
   buttonKey: string
+  /** Only for the `interactionCreate` listener: every Discord call goes through `rest`. */
   client: Client
+  /** Adds thread members and posts the prompts, through core-server when hosted. */
+  rest: DiscordRest
   /**
    * Parent text channel — used as a fallback target for consent prompts
    * when the thread doesn't exist or the user can't be added to it.
@@ -79,6 +83,7 @@ export class ConsentManager {
   private readonly recordingId: string
   private readonly buttonKey: string
   private readonly client: Client
+  private readonly rest: DiscordRest
   private readonly textChannelId: string
   private readonly voiceChannelId: string | null
   private threadId: string | null
@@ -142,6 +147,7 @@ export class ConsentManager {
     this.recordingId = params.recordingId
     this.buttonKey = params.buttonKey
     this.client = params.client
+    this.rest = params.rest
     this.textChannelId = params.textChannelId
     this.threadId = params.threadId ?? null
     this.voiceChannelId = params.voiceChannelId ?? null
@@ -309,9 +315,7 @@ export class ConsentManager {
     }
     this.threadMembersAdded.add(userId)
     try {
-      const channel = await this.client.channels.fetch(this.threadId)
-      if (!channel || !('isThread' in channel) || !channel.isThread()) return
-      await channel.members.add(userId)
+      await this.rest.addThreadMember(this.threadId, userId)
     } catch (err) {
       this.logger.warn(
         { err, userId, threadId: this.threadId, recordingId: this.recordingId },
@@ -607,10 +611,7 @@ export class ConsentManager {
       // failures (user left the guild, no ManageThreads), which drops us to
       // the parent-channel fallback rather than failing the consent flow.
       await this.ensureThreadMember(userId)
-      const channel = await this.client.channels.fetch(this.threadId)
-      if (!channel || !('isThread' in channel) || !channel.isThread()) return false
-      if (!channel.isSendable()) return false
-      await channel.send({ content, components })
+      await this.rest.postMessage(this.threadId, { content, components: components.map((row) => row.toJSON()) })
       return true
     } catch (err) {
       this.logger.warn({ err, userId, threadId: this.threadId }, 'consent prompt thread post failed — falling back to parent channel')
@@ -623,12 +624,7 @@ export class ConsentManager {
     content: string,
     components: ActionRowBuilder<ButtonBuilder>[],
   ): Promise<string> {
-    const channel = await this.client.channels.fetch(channelId)
-    if (!channel || !channel.isSendable()) {
-      throw new Error(`channel ${channelId} is not sendable`)
-    }
-    const msg = await channel.send({ content, components })
-    return msg.id
+    return this.rest.postMessage(channelId, { content, components: components.map((row) => row.toJSON()) })
   }
 
   private onInteraction(interaction: Interaction): void {

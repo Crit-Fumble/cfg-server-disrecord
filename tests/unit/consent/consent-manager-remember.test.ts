@@ -13,6 +13,7 @@
  */
 
 import { ConsentManager } from '../../../src/consent/consent-manager.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const TEXT = 'text-222'
 const THREAD = 'thread-333'
@@ -58,6 +59,7 @@ function makeHarness() {
     recordingId: 'rec-1',
     buttonKey: KEY,
     client,
+    rest: new DirectDiscordRest(client),
     textChannelId: TEXT,
     threadId: THREAD,
     logger: makeLogger(),

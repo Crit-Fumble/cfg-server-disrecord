@@ -13,6 +13,7 @@
  */
 
 import { ConsentManager } from '../../../src/consent/consent-manager.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const TEXT = 'text-222'
 const THREAD = 'thread-333'
@@ -50,7 +51,7 @@ function makeHarness() {
     channels: { fetch: jest.fn(async (id: string) => channels[id] ?? null) },
   } as never
 
-  return { threadAdd, threadSend, textSend, client }
+  return { threadAdd, threadSend, textSend, client, rest: new DirectDiscordRest(client) }
 }
 
 function flush() {
@@ -69,6 +70,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       // What seedFromPolicy does for a persistent channel-level opt-in.
@@ -91,6 +93,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       logger: makeLogger(),
@@ -114,6 +117,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       logger: makeLogger(),
@@ -132,6 +136,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       initialConsented: ['opted-in-user'],
@@ -154,6 +159,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       initialConsented: ['member-at-start'],
@@ -174,6 +180,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: null,
       initialConsented: ['early-user'],
@@ -198,6 +205,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: null,
       initialConsented: ['early-user'],
@@ -221,6 +229,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       logger: makeLogger(),
@@ -241,6 +250,7 @@ describe('ConsentManager — late joiners are added to the recording thread', ()
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
       client: h.client,
+      rest: h.rest,
       textChannelId: TEXT,
       threadId: THREAD,
       logger: makeLogger(),
