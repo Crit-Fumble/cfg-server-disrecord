@@ -104,6 +104,8 @@ interface Privates {
   postCaption(speakerId: string, speakerName: string, content: string): Promise<string | null>
   editCaption(speakerId: string, messageId: string, content: string): Promise<void>
   postBotMessage(content: string): Promise<string | null>
+  resolveSpeakerName(userId: string): Promise<string>
+  resolveSpeakerAvatar(speakerId: string): Promise<string | null>
   editBotMessage(messageId: string, content: string): Promise<void>
   threadId: string | null
 }
@@ -185,4 +187,31 @@ it('answers no message id when rest cannot post the caption, and a failed edit t
 
   expect(await priv(controller).postBotMessage('x')).toBeNull()
   await expect(priv(controller).editBotMessage('bot-9', 'y')).resolves.toBeUndefined()
+})
+
+it('names a speaker by their guild member, then their user, then their id, all through rest', async () => {
+  const memberDisplayName = jest.fn(async () => 'Sir Mumbles')
+  const readUser = jest.fn(async () => ({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' }))
+  const controller = new SessionController({ ...baseParams(), rest: { memberDisplayName, readUser } as never })
+  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Sir Mumbles')
+  expect(memberDisplayName).toHaveBeenCalledWith('guild-1', 'u-1')
+
+  memberDisplayName.mockRejectedValueOnce(new Error('left the guild'))
+  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Mumbley')
+  expect(readUser).toHaveBeenCalledWith('u-1')
+
+  memberDisplayName.mockResolvedValueOnce(null as never)
+  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Mumbley')
+
+  memberDisplayName.mockRejectedValueOnce(new Error('left the guild'))
+  readUser.mockRejectedValueOnce(new Error('relay down'))
+  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('u-1')
+})
+
+it("takes a speaker's webhook avatar from rest, and none when rest cannot read them", async () => {
+  const readUser = jest.fn(async () => ({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' }))
+  const controller = new SessionController({ ...baseParams(), rest: { readUser } as never })
+  expect(await priv(controller).resolveSpeakerAvatar('u-1')).toBe('https://cdn.example/a.png')
+  readUser.mockRejectedValueOnce(new Error('relay down'))
+  expect(await priv(controller).resolveSpeakerAvatar('u-1')).toBeNull()
 })

@@ -277,6 +277,77 @@ describe('DirectDiscordRest messages', () => {
   })
 })
 
+describe('RelayDiscordRest speaker reads', () => {
+  it("asks member.read and answers the nickname first, then the global name, then the username", async () => {
+    const answer = (body: unknown) => jest.fn(async () => ({ status: 200, body }))
+    const relay = answer({ nick: 'Sir Mumbles', user: { global_name: 'Mumbley', username: 'mumbley_99' } })
+    await expect(relayOf(relay).memberDisplayName('g-1', 'u-1')).resolves.toBe('Sir Mumbles')
+    expect(relay).toHaveBeenCalledWith('member.read', { guildId: 'g-1', userId: 'u-1' })
+    await expect(
+      relayOf(answer({ nick: null, user: { global_name: 'Mumbley', username: 'mumbley_99' } })).memberDisplayName('g-1', 'u-1'),
+    ).resolves.toBe('Mumbley')
+    await expect(
+      relayOf(answer({ nick: null, user: { global_name: null, username: 'mumbley_99' } })).memberDisplayName('g-1', 'u-1'),
+    ).resolves.toBe('mumbley_99')
+    await expect(relayOf(answer({ nick: null, user: {} })).memberDisplayName('g-1', 'u-1')).resolves.toBeNull()
+  })
+
+  it('a member Discord cannot find (10007) throws, with its code', async () => {
+    const relay = jest.fn(async () => ({ status: 404, body: { code: 10007, message: 'Unknown Member' } }))
+    await expect(relayOf(relay).memberDisplayName('g-1', 'u-1')).rejects.toMatchObject({ status: 404, code: 10007 })
+  })
+
+  it("asks user.read and answers the global name with a 128px PNG of the user's avatar", async () => {
+    const relay = jest.fn(async () => ({
+      status: 200,
+      body: { id: '123', username: 'mumbley_99', global_name: 'Mumbley', avatar: 'abc123' },
+    }))
+    await expect(relayOf(relay).readUser('123')).resolves.toEqual({
+      displayName: 'Mumbley',
+      avatarUrl: 'https://cdn.discordapp.com/avatars/123/abc123.png?size=128',
+    })
+    expect(relay).toHaveBeenCalledWith('user.read', { userId: '123' })
+  })
+
+  it('falls back to the username, and to the default avatar picked from the id when none is set', async () => {
+    const relay = jest.fn(async () => ({ status: 200, body: { username: 'mumbley_99', global_name: null, avatar: null } }))
+    // the id's time bits: (9 * 2^22 >> 22) % 6 === 3
+    await expect(relayOf(relay).readUser(String(9 * 2 ** 22))).resolves.toEqual({
+      displayName: 'mumbley_99',
+      avatarUrl: 'https://cdn.discordapp.com/embed/avatars/3.png',
+    })
+  })
+
+  it('throws when the answer names no one', async () => {
+    const relay = jest.fn(async () => ({ status: 200, body: { avatar: null } }))
+    await expect(relayOf(relay).readUser('123')).rejects.toBeInstanceOf(DiscordRestError)
+  })
+})
+
+describe('DirectDiscordRest speaker reads', () => {
+  it("reads the guild member's display name, or null when discord.js has none", async () => {
+    const members = { fetch: jest.fn(async () => ({ displayName: 'Sir Mumbles' })) }
+    const guilds = { fetch: jest.fn(async () => ({ members })) }
+    const direct = new DirectDiscordRest({ guilds } as never)
+    await expect(direct.memberDisplayName('g-1', 'u-1')).resolves.toBe('Sir Mumbles')
+    expect(guilds.fetch).toHaveBeenCalledWith('g-1')
+    expect(members.fetch).toHaveBeenCalledWith('u-1')
+    members.fetch.mockResolvedValueOnce({ displayName: '' })
+    await expect(direct.memberDisplayName('g-1', 'u-1')).resolves.toBeNull()
+  })
+
+  it("reads the user's name and a 128px PNG avatar", async () => {
+    const displayAvatarURL = jest.fn(() => 'https://cdn.example/a.png')
+    const fetch = jest.fn(async () => ({ displayName: '', username: 'mumbley_99', displayAvatarURL }))
+    await expect(new DirectDiscordRest({ users: { fetch } } as never).readUser('u-1')).resolves.toEqual({
+      displayName: 'mumbley_99',
+      avatarUrl: 'https://cdn.example/a.png',
+    })
+    expect(fetch).toHaveBeenCalledWith('u-1')
+    expect(displayAvatarURL).toHaveBeenCalledWith({ size: 128, extension: 'png' })
+  })
+})
+
 describe('createDiscordRest', () => {
   it('is the relay when core-server hosts the worker, discord.js otherwise', () => {
     const client = {} as never
