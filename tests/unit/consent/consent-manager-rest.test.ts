@@ -29,7 +29,7 @@ function makeLogger() {
 function makeHarness() {
   const rest = {
     addThreadMember: jest.fn(async () => undefined),
-    postMessage: jest.fn(async (channelId: string) => `msg-${channelId}`),
+    postMessage: jest.fn(async (channelId: string, _body?: unknown) => `msg-${channelId}`),
   }
   // No `channels`: a manager that fetched a channel itself would throw.
   const client = { on: jest.fn(), off: jest.fn() }
@@ -57,6 +57,14 @@ function postedTo(rest: ReturnType<typeof makeHarness>['rest']): string[] {
   return rest.postMessage.mock.calls.map((c) => c[0])
 }
 
+/** The `custom_id` of each button in a posted body: only plain Discord JSON has them. */
+function buttonIds(body: unknown): string[] {
+  const rows = (body as { components?: Array<{ components?: Array<{ custom_id?: string }> }> }).components ?? []
+  return rows.flatMap((row) => (row.components ?? []).map((b) => b.custom_id ?? ''))
+}
+
+const BUTTON_IDS = ['consent_remember:rec-1', 'consent:rec-1', 'decline:rec-1']
+
 describe('ConsentManager — calls go through DiscordRest', () => {
   it('adds a late joiner to the thread, then posts their prompt there', async () => {
     const h = makeHarness()
@@ -75,11 +83,10 @@ describe('ConsentManager — calls go through DiscordRest', () => {
     h.make().noteSpeaker('late-user')
     await flush()
 
-    const [, body] = h.rest.postMessage.mock.calls[0] as unknown as [string, { components: Array<Record<string, unknown>> }]
+    const [, body] = h.rest.postMessage.mock.calls[0] as unknown as [string, { components: Array<{ type: number }> }]
     expect(body.components).toHaveLength(1)
-    const row = body.components[0] as { type: number; components: Array<{ custom_id: string }> }
-    expect(row.type).toBe(1)
-    expect(row.components.map((b) => b.custom_id)).toEqual(['consent_remember:rec-1', 'consent:rec-1', 'decline:rec-1'])
+    expect(body.components[0].type).toBe(1)
+    expect(buttonIds(body)).toEqual(BUTTON_IDS)
   })
 
   it('falls back to the parent channel when the thread post fails', async () => {
@@ -91,6 +98,7 @@ describe('ConsentManager — calls go through DiscordRest', () => {
     await flush()
 
     expect(postedTo(h.rest)).toEqual([THREAD, TEXT])
+    expect(buttonIds(h.rest.postMessage.mock.calls[1][1])).toEqual(BUTTON_IDS)
     expect(h.logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'late-user', threadId: THREAD }),
       expect.stringContaining('falling back to parent channel'),
@@ -128,6 +136,7 @@ describe('ConsentManager — calls go through DiscordRest', () => {
     await flush()
 
     expect(postedTo(h.rest)).toEqual([THREAD, VOICE])
+    expect(buttonIds(h.rest.postMessage.mock.calls[1][1])).toEqual(BUTTON_IDS)
     const [, body] = h.rest.postMessage.mock.calls[1] as unknown as [string, { content: string }]
     expect(body.content).toContain(`<#${THREAD}>`)
   })
@@ -138,6 +147,7 @@ describe('ConsentManager — calls go through DiscordRest', () => {
 
     expect(id).toBe(`msg-${THREAD}`)
     expect(postedTo(h.rest)).toEqual([THREAD])
+    expect(buttonIds(h.rest.postMessage.mock.calls[0][1])).toEqual(BUTTON_IDS)
     const [, body] = h.rest.postMessage.mock.calls[0] as unknown as [string, { content: string }]
     expect(body.content).toContain('<@invoker> <@m1>')
   })
@@ -155,6 +165,7 @@ describe('ConsentManager — calls go through DiscordRest', () => {
     const id = await h.make().postSessionStart('invoker', THREAD, false)
 
     expect(id).toBeNull()
+    expect(postedTo(h.rest)).toEqual([THREAD])
     expect(h.logger.warn).toHaveBeenCalledWith(expect.objectContaining({ target: THREAD }), 'session-start announcement failed')
   })
 })
