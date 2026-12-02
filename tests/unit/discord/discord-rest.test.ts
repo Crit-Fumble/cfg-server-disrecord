@@ -289,6 +289,9 @@ describe('RelayDiscordRest speaker reads', () => {
     await expect(
       relayOf(answer({ nick: null, user: { global_name: null, username: 'mumbley_99' } })).memberDisplayName('g-1', 'u-1'),
     ).resolves.toBe('mumbley_99')
+    await expect(
+      relayOf(answer({ nick: '', user: { global_name: 'Mumbley', username: 'mumbley_99' } })).memberDisplayName('g-1', 'u-1'),
+    ).resolves.toBe('Mumbley')
     await expect(relayOf(answer({ nick: null, user: {} })).memberDisplayName('g-1', 'u-1')).resolves.toBeNull()
   })
 
@@ -310,7 +313,7 @@ describe('RelayDiscordRest speaker reads', () => {
   })
 
   it('falls back to the username, and to the default avatar picked from the id when none is set', async () => {
-    const relay = jest.fn(async () => ({ status: 200, body: { username: 'mumbley_99', global_name: null, avatar: null } }))
+    const relay = jest.fn(async () => ({ status: 200, body: { username: 'mumbley_99', global_name: '', avatar: null } }))
     // the id's time bits: (9 * 2^22 >> 22) % 6 === 3
     await expect(relayOf(relay).readUser(String(9 * 2 ** 22))).resolves.toEqual({
       displayName: 'mumbley_99',
