@@ -1769,8 +1769,7 @@ export class SessionController {
 
   private async resolveSpeakerAvatar(speakerId: string): Promise<string | null> {
     try {
-      const user = await this.params.client.users.fetch(speakerId)
-      return user.displayAvatarURL({ size: 128, extension: 'png' })
+      return (await this.params.rest.readUser(speakerId)).avatarUrl
     } catch {
       return null
     }
@@ -1857,17 +1856,14 @@ export class SessionController {
     // speaker has a server nickname set — which is what every other
     // Discord client shows.
     try {
-      const guild = await this.params.client.guilds.fetch(this.guildId)
-      const member = await guild.members.fetch(userId)
-      // discord.js `member.displayName` = nickname ?? user.globalName ?? user.username
-      if (member.displayName) return member.displayName
+      const name = await this.params.rest.memberDisplayName(this.guildId, userId)
+      if (name) return name
     } catch {
       // guild/member fetch can fail when the bot lost guild access or
       // the user left the guild. Fall through to the global User lookup.
     }
     try {
-      const user = await this.params.client.users.fetch(userId)
-      return user.displayName || user.username || userId
+      return (await this.params.rest.readUser(userId)).displayName || userId
     } catch {
       return userId
     }

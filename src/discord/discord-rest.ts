@@ -64,6 +64,14 @@ export interface MessageBody {
   components?: unknown[]
 }
 
+/** A user as a caption shows them: a name, and the avatar to put beside it. */
+export interface UserProfile {
+  /** Their global display name, or their username when they have none. */
+  displayName: string
+  /** A 128px PNG; the default avatar for a user who has set none. */
+  avatarUrl: string
+}
+
 export interface DiscordRest {
   /**
    * Read a channel or thread by id. Resolves null when it is gone or hidden
@@ -100,6 +108,25 @@ export interface DiscordRest {
    * the message is gone or is not the bot's.
    */
   editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void>
+
+  /**
+   * A guild member's display name: their nickname, then their global display
+   * name, then their username. Null when none of them is set. Throws
+   * {@link DiscordRestError} when the member cannot be read (they left, say).
+   */
+  memberDisplayName(guildId: string, userId: string): Promise<string | null>
+
+  /** A user's global name and avatar. Throws {@link DiscordRestError} when they cannot be read. */
+  readUser(userId: string): Promise<UserProfile>
+}
+
+/** Where Discord serves avatars from. */
+const CDN = 'https://cdn.discordapp.com'
+
+/** The avatar of a user who has set none: one of six, picked from their id. */
+function defaultAvatarUrl(userId: string): string {
+  const index = /^\d+$/.test(userId) ? Number((BigInt(userId) >> 22n) % 6n) : 0
+  return `${CDN}/embed/avatars/${index}.png`
 }
 
 /** Discord's answers for a channel that is gone or that the bot cannot see. */
@@ -164,6 +191,20 @@ export class DirectDiscordRest implements DiscordRest {
       channel?.isTextBased() && 'messages' in channel ? await channel.messages.fetch(messageId).catch(() => null) : null
     if (!message?.editable) throw new DiscordRestError('message not found', RESTJSONErrorCodes.UnknownMessage, 404)
     await message.edit({ content: body.content, components: body.components as never })
+  }
+
+  async memberDisplayName(guildId: string, userId: string): Promise<string | null> {
+    const guild = await this.client.guilds.fetch(guildId)
+    const member = await guild.members.fetch(userId)
+    return member.displayName || null
+  }
+
+  async readUser(userId: string): Promise<UserProfile> {
+    const user = await this.client.users.fetch(userId)
+    return {
+      displayName: user.displayName || user.username,
+      avatarUrl: user.displayAvatarURL({ size: 128, extension: 'png' }),
+    }
   }
 }
 
@@ -242,6 +283,34 @@ export class RelayDiscordRest implements DiscordRest {
 
   async editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void> {
     await this.call('message.edit', { channelId, messageId, ...body })
+  }
+
+  async memberDisplayName(guildId: string, userId: string): Promise<string | null> {
+    const member = (await this.call('member.read', { guildId, userId })) as {
+      nick?: unknown
+      user?: { global_name?: unknown; username?: unknown } | null
+    } | null
+    for (const name of [member?.nick, member?.user?.global_name, member?.user?.username]) {
+      if (typeof name === 'string' && name) return name
+    }
+    return null
+  }
+
+  async readUser(userId: string): Promise<UserProfile> {
+    const user = (await this.call('user.read', { userId })) as {
+      username?: unknown
+      global_name?: unknown
+      avatar?: unknown
+    } | null
+    const named = [user?.global_name, user?.username].find((n): n is string => typeof n === 'string' && n !== '')
+    if (!named) throw new DiscordRestError('user.read: the answer has no name', null, null)
+    return {
+      displayName: named,
+      avatarUrl:
+        typeof user?.avatar === 'string' && user.avatar
+          ? `${CDN}/avatars/${userId}/${user.avatar}.png?size=128`
+          : defaultAvatarUrl(userId),
+    }
   }
 }
 
