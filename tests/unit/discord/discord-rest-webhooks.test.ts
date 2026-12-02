@@ -137,6 +137,15 @@ describe('DirectDiscordRest webhooks', () => {
     expect(client.fetchWebhook).not.toHaveBeenCalled()
   })
 
+  it('forgets a webhook it deleted, so a later call fetches it again', async () => {
+    const { rest, webhook, client } = direct()
+    client.fetchWebhook.mockResolvedValue(webhook)
+    const [listed] = await rest.listWebhooks('c-1')
+    await rest.deleteWebhook(listed, 'done')
+    await rest.deleteWebhook(listed, 'again')
+    expect(client.fetchWebhook).toHaveBeenCalledWith('w-1', 'tok-1')
+  })
+
   it('fetches a webhook it never listed by its id and token', async () => {
     const { rest, webhook, client } = direct()
     client.fetchWebhook.mockResolvedValue(webhook)
