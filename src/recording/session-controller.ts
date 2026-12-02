@@ -440,6 +440,7 @@ export class SessionController {
       // own gateway handler picks the click up.
       buttonKey: p.cfg?.installationId ?? this.recordingId,
       client: p.client,
+      rest: p.rest,
       textChannelId: p.textChannelId,
       // Split-channel sessions mirror consent prompts into the voice
       // channel's chat with a link to the thread (dr#4).

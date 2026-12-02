@@ -10,6 +10,7 @@
  */
 
 import { ConsentManager } from '../../../src/consent/consent-manager.js'
+import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const VOICE = 'voice-111'
 const TEXT = 'text-222'
@@ -57,6 +58,12 @@ function makeClient(channels: ReturnType<typeof makeChannels>) {
   } as never
 }
 
+/** The client the manager listens on, and the rest it calls through, over the same channels. */
+function clientPair(channels: ReturnType<typeof makeChannels>) {
+  const client = makeClient(channels)
+  return { client, rest: new DirectDiscordRest(client) }
+}
+
 function flush() {
   return new Promise((r) => setTimeout(r, 0))
 }
@@ -67,7 +74,7 @@ describe('ConsentManager — voice-visible prompt for split-channel sessions (dr
     const mgr = new ConsentManager({
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
-      client: makeClient(ch),
+      ...clientPair(ch),
       textChannelId: TEXT,
       voiceChannelId: VOICE,
       threadId: THREAD,
@@ -90,7 +97,7 @@ describe('ConsentManager — voice-visible prompt for split-channel sessions (dr
     const mgr = new ConsentManager({
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
-      client: makeClient(ch),
+      ...clientPair(ch),
       textChannelId: VOICE,
       voiceChannelId: VOICE,
       threadId: THREAD,
@@ -109,7 +116,7 @@ describe('ConsentManager — voice-visible prompt for split-channel sessions (dr
     const mgr = new ConsentManager({
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
-      client: makeClient(ch),
+      ...clientPair(ch),
       textChannelId: TEXT,
       voiceChannelId: VOICE,
       threadId: THREAD,
@@ -130,7 +137,7 @@ describe('ConsentManager — voice-visible prompt for split-channel sessions (dr
     const mgr = new ConsentManager({
       recordingId: 'rec-1',
       buttonKey: 'rec-1',
-      client: makeClient(ch),
+      ...clientPair(ch),
       textChannelId: TEXT,
       threadId: THREAD,
       logger: makeLogger(),
