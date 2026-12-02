@@ -143,7 +143,7 @@ export async function createRecordingThread(
     let threadName = base
     try {
       const activeNames = await rest.activeThreadNames(textChannelId)
-      if (activeNames) threadName = nextThreadName(base, activeNames)
+      threadName = nextThreadName(base, activeNames)
     } catch (listErr) {
       logger.warn({ err: listErr, textChannelId }, 'could not list active threads — using unsuffixed thread name')
     }

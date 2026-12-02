@@ -127,10 +127,20 @@ describe('RelayDiscordRest threads', () => {
     await expect(relayOf(gone).addThreadMember('t-1', 'u-1')).rejects.toMatchObject({ status: 404, code: 10013 })
   })
 
-  it('cannot list active threads: null, and no call is made', async () => {
-    const relay = jest.fn()
-    await expect(relayOf(relay).activeThreadNames()).resolves.toBeNull()
-    expect(relay).not.toHaveBeenCalled()
+  it("lists a channel's active thread names through threads.active", async () => {
+    const relay = jest.fn(async (_op: string, _fields: Record<string, unknown>) => ({
+      status: 200,
+      body: { names: ['Table', 42, 'Table 2'] },
+    }))
+    await expect(relayOf(relay).activeThreadNames('c-1')).resolves.toEqual(['Table', 'Table 2'])
+    expect(relay).toHaveBeenCalledWith('threads.active', { channelId: 'c-1' })
+  })
+
+  it('a listing Discord refused, or an answer without names, throws', async () => {
+    const refused = jest.fn(async () => ({ status: 403, body: { code: 50001, message: 'Missing Access' } }))
+    await expect(relayOf(refused).activeThreadNames('c-1')).rejects.toMatchObject({ status: 403, code: 50001 })
+    const nameless = jest.fn(async () => ({ status: 200, body: {} }))
+    await expect(relayOf(nameless).activeThreadNames('c-1')).rejects.toBeInstanceOf(DiscordRestError)
   })
 })
 

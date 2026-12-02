@@ -19,7 +19,7 @@ const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest
 function restWith(overrides: Partial<DiscordRest> = {}) {
   const rest = {
     readChannel: jest.fn(async () => ({ guildId: 'g-1', type: ChannelType.GuildText })),
-    activeThreadNames: jest.fn(async () => [] as string[] | null),
+    activeThreadNames: jest.fn(async () => [] as string[]),
     createPrivateThread: jest.fn(async () => ({ id: 't-1', type: ChannelType.PrivateThread })),
     addThreadMember: jest.fn(async () => undefined),
     ...overrides,
@@ -65,11 +65,7 @@ describe('createRecordingThread', () => {
     expect(rest.createPrivateThread).toHaveBeenCalledWith('tc-1', expect.objectContaining({ name: 'Fixed 3' }))
   })
 
-  it('uses the plain name when the path cannot list active threads, or listing fails', async () => {
-    const cannot = restWith({ activeThreadNames: jest.fn(async () => null) })
-    await make(cannot, [], 'Fixed')
-    expect(cannot.createPrivateThread).toHaveBeenCalledWith('tc-1', expect.objectContaining({ name: 'Fixed' }))
-
+  it('uses the plain name when listing active threads fails', async () => {
     const fails = restWith({
       activeThreadNames: jest.fn(async () => {
         throw new Error('boom')

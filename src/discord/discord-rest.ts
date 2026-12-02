@@ -84,10 +84,10 @@ export interface DiscordRest {
 
   /**
    * The names of the active threads under `channelId`, to keep a new thread's
-   * name apart from theirs. Null when this path cannot list them, so the
-   * caller names the thread without a suffix.
+   * name apart from theirs. Throws {@link DiscordRestError} when they cannot
+   * be listed, and the caller names the thread without a suffix.
    */
-  activeThreadNames(channelId: string): Promise<string[] | null>
+  activeThreadNames(channelId: string): Promise<string[]>
 
   /**
    * Post a message as the bot into a channel or thread; resolves its id.
@@ -228,9 +228,10 @@ export class RelayDiscordRest implements DiscordRest {
     await this.call('thread.member.add', { threadId, userId })
   }
 
-  /** The relay has no op to list a channel's threads. */
-  async activeThreadNames(): Promise<null> {
-    return null
+  async activeThreadNames(channelId: string): Promise<string[]> {
+    const answer = (await this.call('threads.active', { channelId })) as { names?: unknown } | null
+    if (!Array.isArray(answer?.names)) throw new DiscordRestError('threads.active: the answer has no names', null, null)
+    return answer.names.filter((name): name is string => typeof name === 'string')
   }
 
   async postMessage(channelId: string, body: MessageBody): Promise<string> {
