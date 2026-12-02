@@ -16,7 +16,14 @@
  * Discord's HTTP status and JSON error code, however the call travelled.
  */
 
-import { ChannelType, DiscordAPIError, RESTJSONErrorCodes, type Client, type TextChannel } from 'discord.js'
+import {
+  ChannelType,
+  DiscordAPIError,
+  RESTJSONErrorCodes,
+  type Client,
+  type TextChannel,
+  type Webhook,
+} from 'discord.js'
 import { DiscordRelayError, type CoreServerClient } from '../phone-home/core-client.js'
 
 /** Discord answered a call with a failure, or the relay could not carry it. */
@@ -72,6 +79,25 @@ export interface UserProfile {
   avatarUrl: string
 }
 
+/** A webhook in a channel: enough to send through it or delete it. */
+export interface WebhookRef {
+  id: string
+  name: string
+  /** What sending needs; null for a webhook another integration made, which the bot cannot send through. */
+  token: string | null
+}
+
+/** A message sent through a webhook, as the speaker it speaks for. */
+export interface WebhookMessage {
+  content: string
+  /** The name shown as the author. */
+  username: string
+  /** The avatar shown beside it; absent keeps the webhook's own. */
+  avatarUrl?: string
+  /** Send into this thread under the webhook's channel. */
+  threadId: string
+}
+
 export interface DiscordRest {
   /**
    * Read a channel or thread by id. Resolves null when it is gone or hidden
@@ -118,6 +144,21 @@ export interface DiscordRest {
 
   /** A user's global name and avatar. Throws {@link DiscordRestError} when they cannot be read. */
   readUser(userId: string): Promise<UserProfile>
+
+  /** Every webhook in a text channel. Throws {@link DiscordRestError} without ManageWebhooks. */
+  listWebhooks(channelId: string): Promise<WebhookRef[]>
+
+  /** Make a webhook in a text channel. Throws {@link DiscordRestError} at the channel's webhook cap, or without ManageWebhooks. */
+  createWebhook(channelId: string, name: string, reason: string): Promise<WebhookRef>
+
+  /** Delete a webhook. Throws {@link DiscordRestError} when it is already gone. */
+  deleteWebhook(webhook: WebhookRef, reason: string): Promise<void>
+
+  /** Send a message through a webhook; resolves its id. Throws {@link DiscordRestError} when Discord refuses it. */
+  executeWebhook(webhook: WebhookRef, message: WebhookMessage): Promise<string>
+
+  /** Edit a message the webhook sent. Throws {@link DiscordRestError} when it is gone. */
+  editWebhookMessage(webhook: WebhookRef, messageId: string, edit: { content: string; threadId: string }): Promise<void>
 }
 
 /** Where Discord serves avatars from. */
@@ -137,6 +178,9 @@ const UNREADABLE_CODES: ReadonlySet<unknown> = new Set([
 
 /** The calls straight to Discord, through discord.js. */
 export class DirectDiscordRest implements DiscordRest {
+  /** The discord.js webhooks listed or made so far, which are what send and delete. */
+  private readonly webhooks = new Map<string, Webhook>()
+
   constructor(private readonly client: Client) {}
 
   async readChannel(channelId: string): Promise<ChannelInfo | null> {
@@ -205,6 +249,48 @@ export class DirectDiscordRest implements DiscordRest {
       displayName: user.displayName || user.username,
       avatarUrl: user.displayAvatarURL({ size: 128, extension: 'png' }),
     }
+  }
+
+  private remember(webhook: Webhook): WebhookRef {
+    this.webhooks.set(webhook.id, webhook)
+    return { id: webhook.id, name: webhook.name, token: webhook.token ?? null }
+  }
+
+  /** The discord.js webhook for a ref: the one listed or made, else fetched by its id and token. */
+  private async webhook(ref: WebhookRef): Promise<Webhook> {
+    return this.webhooks.get(ref.id) ?? this.client.fetchWebhook(ref.id, ref.token ?? undefined)
+  }
+
+  async listWebhooks(channelId: string): Promise<WebhookRef[]> {
+    const webhooks = await (await this.parent(channelId)).fetchWebhooks()
+    return Array.from(webhooks.values(), (w) => this.remember(w))
+  }
+
+  async createWebhook(channelId: string, name: string, reason: string): Promise<WebhookRef> {
+    return this.remember(await (await this.parent(channelId)).createWebhook({ name, reason }))
+  }
+
+  async deleteWebhook(webhook: WebhookRef, reason: string): Promise<void> {
+    await (await this.webhook(webhook)).delete(reason)
+    this.webhooks.delete(webhook.id)
+  }
+
+  async executeWebhook(webhook: WebhookRef, message: WebhookMessage): Promise<string> {
+    const sent = await (await this.webhook(webhook)).send({
+      content: message.content,
+      username: message.username,
+      avatarURL: message.avatarUrl,
+      threadId: message.threadId,
+    })
+    return sent.id
+  }
+
+  async editWebhookMessage(
+    webhook: WebhookRef,
+    messageId: string,
+    edit: { content: string; threadId: string },
+  ): Promise<void> {
+    await (await this.webhook(webhook)).editMessage(messageId, edit)
   }
 }
 
@@ -312,6 +398,61 @@ export class RelayDiscordRest implements DiscordRest {
           : defaultAvatarUrl(userId),
     }
   }
+
+  async listWebhooks(channelId: string): Promise<WebhookRef[]> {
+    const webhooks = await this.call('webhooks.list', { channelId })
+    if (!Array.isArray(webhooks)) throw new DiscordRestError('webhooks.list: the answer is not a list', null, null)
+    return webhooks.flatMap((w: { id?: unknown; name?: unknown; token?: unknown } | null) =>
+      typeof w?.id === 'string' ? [{ id: w.id, name: typeof w.name === 'string' ? w.name : '', token: tokenOf(w) }] : [],
+    )
+  }
+
+  async createWebhook(channelId: string, name: string, _reason: string): Promise<WebhookRef> {
+    // The relay's webhook.create takes a name only: the audit-log reason stays with the direct path.
+    const webhook = (await this.call('webhook.create', { channelId, name })) as {
+      id?: unknown
+      name?: unknown
+      token?: unknown
+    } | null
+    if (typeof webhook?.id !== 'string') throw new DiscordRestError('webhook.create: the answer has no webhook id', null, null)
+    return { id: webhook.id, name, token: tokenOf(webhook) }
+  }
+
+  async deleteWebhook(webhook: WebhookRef, reason: string): Promise<void> {
+    await this.call('webhook.delete', { webhookId: webhook.id, reason })
+  }
+
+  async executeWebhook(webhook: WebhookRef, message: WebhookMessage): Promise<string> {
+    const sent = (await this.call('webhook.execute', {
+      webhookId: webhook.id,
+      webhookToken: webhook.token,
+      threadId: message.threadId,
+      content: message.content,
+      username: message.username,
+      ...(message.avatarUrl ? { avatarUrl: message.avatarUrl } : {}),
+    })) as { id?: unknown } | null
+    if (typeof sent?.id !== 'string') throw new DiscordRestError('webhook.execute: the answer has no message id', null, null)
+    return sent.id
+  }
+
+  async editWebhookMessage(
+    webhook: WebhookRef,
+    messageId: string,
+    edit: { content: string; threadId: string },
+  ): Promise<void> {
+    await this.call('webhook.message.edit', {
+      webhookId: webhook.id,
+      webhookToken: webhook.token,
+      messageId,
+      threadId: edit.threadId,
+      content: edit.content,
+    })
+  }
+}
+
+/** The token of a webhook as Discord's JSON gives it; null when it carries none. */
+function tokenOf(webhook: { token?: unknown }): string | null {
+  return typeof webhook.token === 'string' && webhook.token ? webhook.token : null
 }
 
 /** The relay when the worker is hosted by core-server, discord.js otherwise. */

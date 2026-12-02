@@ -132,6 +132,12 @@ it('makes the speaker webhook manager before the session that hears speech', asy
   expect(managerAt).toBeLessThan(sessionAt)
 })
 
+it("makes the speaker webhook manager over the session's rest, so a hosted recording's webhooks go through the relay", async () => {
+  const params = baseParams()
+  await new SessionController(params).start()
+  expect(SpeakerWebhookManager).toHaveBeenCalledWith(params.rest, 'tc-1', 'rec-1', silentLogger)
+})
+
 it('edits a caption posted as the bot as the bot, even once the speaker has a webhook', async () => {
   const controller = await started()
   const webhook = speakerWebhook('wh-1')

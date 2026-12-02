@@ -538,7 +538,7 @@ export class SessionController {
     // first words would otherwise go out as the bot (no name, no avatar). It posts nothing itself;
     // a speaker's webhook is made on their first caption. init() sweeps stale `cfg-resesh-rec-*`
     // webhooks a crashed session left, freeing slots under Discord's 15-per-channel cap.
-    this.webhookManager = new SpeakerWebhookManager(p.client, p.textChannelId, this.recordingId, this.logger)
+    this.webhookManager = new SpeakerWebhookManager(p.rest, p.textChannelId, this.recordingId, this.logger)
     void this.webhookManager.init()
 
     this.session = new RecordingSession({
