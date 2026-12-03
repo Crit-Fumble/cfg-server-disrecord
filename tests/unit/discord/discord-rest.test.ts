@@ -48,6 +48,20 @@ describe('RelayDiscordRest.readChannel', () => {
     expect(err).toMatchObject({ status: 500, code: 0 })
   })
 
+  it('a channel the relay says is outside the recording is one outside its guild, not a failure', async () => {
+    const relay = jest.fn(async () => {
+      throw new DiscordRelayError('outside_recording', 403)
+    })
+    await expect(relayOf(relay).readChannel('c-1')).resolves.toEqual({ guildId: null, type: null })
+  })
+
+  it('any other refusal by the relay is a failure, a 403 too', async () => {
+    const relay = jest.fn(async () => {
+      throw new DiscordRelayError('installation_mismatch', 403)
+    })
+    await expect(relayOf(relay).readChannel('c-1')).rejects.toMatchObject({ status: 403, relayReason: 'installation_mismatch' })
+  })
+
   it("a refusal by the relay throws, with the relay's status and Retry-After", async () => {
     const relay = jest.fn(async () => {
       throw new DiscordRelayError('rate_limited', 429, 3)

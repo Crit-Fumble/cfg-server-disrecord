@@ -37,6 +37,8 @@ export class DiscordRestError extends Error {
     public readonly status: number | null,
     /** Seconds to wait before the next call, when the relay is rate-limiting. */
     public readonly retryAfterSec: number | null = null,
+    /** Why the relay refused to carry the call; null when Discord itself answered. */
+    public readonly relayReason: string | null = null,
   ) {
     super(message)
     this.name = 'DiscordRestError'
@@ -45,7 +47,7 @@ export class DiscordRestError extends Error {
 
 /** What a channel read tells the worker: which guild it belongs to, and what kind it is. */
 export interface ChannelInfo {
-  /** Null for a channel outside any guild (a DM). */
+  /** Null for a channel outside any guild (a DM), and for one the relay says is not in the recording's guild. */
   guildId: string | null
   /** Discord's channel type; null when the answer carried none. */
   type: number | null
@@ -372,7 +374,7 @@ export class RelayDiscordRest implements DiscordRest {
       result = await this.core.relayDiscord(op, fields)
     } catch (err) {
       if (err instanceof DiscordRelayError) {
-        throw new DiscordRestError(err.message, null, err.status, err.retryAfterSec)
+        throw new DiscordRestError(err.message, null, err.status, err.retryAfterSec, err.reason)
       }
       throw err
     }
@@ -402,7 +404,10 @@ export class RelayDiscordRest implements DiscordRest {
         type: typeof channel.type === 'number' ? channel.type : null,
       }
     } catch (err) {
-      if (err instanceof DiscordRestError && err.code !== null && UNREADABLE_CODES.has(err.code)) return null
+      if (!(err instanceof DiscordRestError)) throw err
+      if (err.code !== null && UNREADABLE_CODES.has(err.code)) return null
+      // The relay reads only the recording's own guild: a channel it refuses is another guild's, whichever one.
+      if (err.relayReason === 'outside_recording') return { guildId: null, type: null }
       throw err
     }
   }

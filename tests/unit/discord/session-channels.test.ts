@@ -6,7 +6,8 @@
  */
 
 import { DiscordAPIError, HTTPError } from 'discord.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
+import { DirectDiscordRest, RelayDiscordRest } from '../../../src/discord/discord-rest.js'
+import { DiscordRelayError, type CoreServerClient } from '../../../src/phone-home/core-client.js'
 import { ChannelOutsideGuildError, resolveSessionChannels } from '../../../src/discord/session-channels.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
@@ -54,6 +55,14 @@ describe('resolveSessionChannels', () => {
     const err = await resolveSessionChannels(c, req(), logger).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ChannelOutsideGuildError)
     expect((err as ChannelOutsideGuildError).channel).toBe('text channel')
+  })
+
+  it("hosted: refuses a text channel core-server's relay says is not in the recording's guild", async () => {
+    const relayDiscord = async () => {
+      throw new DiscordRelayError('outside_recording', 403)
+    }
+    const rest = new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)
+    await expect(resolveSessionChannels(rest, req(), logger)).rejects.toBeInstanceOf(ChannelOutsideGuildError)
   })
 
   it("refuses a thread of another guild, even under the session's own text channel", async () => {
