@@ -14,9 +14,8 @@
 #     --secret id=npmrc,src=<(echo "//npm.pkg.github.com/:_authToken=$(gh auth token)") \
 #     -t cfg-server-disrecord:local .
 #
-# Base: node:24-slim (Debian/glibc). Matches cfg-core-server — @discordjs/opus
-# only ships x64-glibc prebuilds (no musl/alpine support). Apple-silicon devs
-# may need to compile @discordjs/opus from source via the toolchain in deps.
+# Base: node:24-slim (Debian/glibc). Matches cfg-core-server. @discordjs/opus is
+# compiled from source with the toolchain in deps.
 
 # Pinned by digest: the tag is rebuilt in place with a new Node patch and CA store. Dependabot's docker ecosystem bumps it.
 FROM node:24-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS base
@@ -41,8 +40,8 @@ RUN --mount=type=secret,id=npmrc \
     npm ci --ignore-scripts && \
     if [ -f .npmrc.public ]; then mv .npmrc.public .npmrc; fi
 
-# Rebuild native modules whose postinstall was skipped above.
-RUN npm rebuild @discordjs/opus
+# Rebuild native modules whose postinstall was skipped above. From source: the library's download step cannot use tar 8.
+RUN npm_config_build_from_source=true npm rebuild @discordjs/opus
 
 # ── Stage 2: builder ─────────────────────────────────────────────────────────
 FROM deps AS builder
