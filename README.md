@@ -25,7 +25,8 @@ same build:
 - **CFG-hosted** — `CORE_SERVER_URL` + a per-session JWT + object-storage creds
   present. cfg-core-server spawns the container and proxies the HTTP control
   API to it; the container phones home for CT billing, uploads recordings to
-  object-storage, and syncs consent. Omit those env vars and every phone-home path
+  object-storage, syncs consent, and makes its Discord REST calls through
+  core-server (the gateway, voice and MP3 uploads stay direct). Omit those env vars and every phone-home path
   is a clean no-op — the same image runs purely local.
 
 - **License**: AGPL-3.0-only

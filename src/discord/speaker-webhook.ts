@@ -50,7 +50,7 @@
  */
 
 import type { Logger } from '../logger.js'
-import type { DiscordRest, WebhookRef } from './discord-rest.js'
+import type { ChannelInfo, DiscordRest, WebhookRef } from './discord-rest.js'
 
 /** Discord per-channel webhook cap (shared across all integrations). */
 const MAX_WEBHOOKS_PER_CHANNEL = 15
@@ -84,18 +84,23 @@ function isMyRecordingWebhookName(name: string, recordingId: string): boolean {
   return name.startsWith(`${RESESH_WEBHOOK_PREFIX}${RECORDING_FEATURE_TAG}-${recordingId}-`)
 }
 
-export interface SpeakerIdentity {
-  speakerId: string
-  displayName: string
-  avatarURL: string | null
-}
-
 /** A speaker's webhook, ready to send and edit captions as them. */
 export interface SpeakerWebhook {
   /** Send a caption into the recording thread; resolves the new message's id. */
   send(message: { content: string; username: string; avatarURL?: string; threadId: string }): Promise<{ id: string }>
   /** Edit a caption this webhook sent. */
   editMessage(messageId: string, edit: { content: string; threadId: string }): Promise<void>
+}
+
+/** Webhooks live on parent text channels (ChannelType.GuildText, 0). */
+function isWebhookCapableTextChannel(channel: ChannelInfo | null): boolean {
+  return channel?.type === 0
+}
+
+/** A 403 or 404, from Discord or from the relay: asking again answers the same. */
+function isRefusal(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status
+  return status === 403 || status === 404
 }
 
 export interface WebhookAuditEntry {
@@ -122,13 +127,12 @@ export class SpeakerWebhookManager {
   private readonly cache = new Map<string, WebhookRef>()
   private capReached = false
   /**
-   * `true` once we've confirmed the bot can manage webhooks here (any
-   * successful create/list). `false` once a perm-shaped failure tells us
-   * to give up. Used to short-circuit retries when MANAGE_WEBHOOKS is
-   * missing — the first failure marks this false and subsequent calls
-   * return null immediately.
+   * Set when this channel can hold no webhooks of ours: it is not a text
+   * channel, it is gone, or Discord refuses (MANAGE_WEBHOOKS missing). Calls
+   * then answer null at once. A failure that may pass (core-server
+   * restarting, a timeout) does not set it: the next caption asks again.
    */
-  private canManage: boolean | null = null
+  private unusable = false
 
   constructor(
     private readonly rest: DiscordRest,
@@ -222,39 +226,22 @@ export class SpeakerWebhookManager {
    * null when the bot can't manage webhooks here OR the channel hit its
    * webhook cap — caller should fall back to bot messages in that case.
    */
-  async getOrCreate(identity: SpeakerIdentity): Promise<SpeakerWebhook | null> {
-    const cached = this.cache.get(identity.speakerId)
+  async getOrCreate(speakerId: string): Promise<SpeakerWebhook | null> {
+    const cached = this.cache.get(speakerId)
     if (cached) return this.handle(cached)
-    if (this.canManage === false) return null
     if (this.capReached) return null
-
-    const channel = await this.rest.readChannel(this.parentChannelId).catch(() => null)
-    if (!channel || !this.isWebhookCapableTextChannel(channel)) {
-      this.canManage = false
-      return null
-    }
 
     // Look for a webhook we created in a prior op (e.g. earlier in this
     // same session if the cache was reset). Not the same as
     // sweepStale-and-reuse — we only reuse webhooks for THIS session.
-    let webhook: WebhookRef | null = null
-    try {
-      const existing = await this.rest.listWebhooks(this.parentChannelId)
-      this.canManage = true
-      webhook = existing.find((w) => w.name === webhookName(this.recordingId, identity.speakerId)) ?? null
-      if (!webhook && existing.length >= MAX_WEBHOOKS_PER_CHANNEL) {
-        this.capReached = true
-        this.logger.warn(
-          { parentChannelId: this.parentChannelId, count: existing.length },
-          'channel at webhook cap — falling back to bot messages for remaining speakers',
-        )
-        return null
-      }
-    } catch (err) {
-      this.canManage = false
+    const existing = await this.fetchExistingWebhooks()
+    if (!existing) return null
+    let webhook = existing.find((w) => w.name === webhookName(this.recordingId, speakerId)) ?? null
+    if (!webhook && existing.length >= MAX_WEBHOOKS_PER_CHANNEL) {
+      this.capReached = true
       this.logger.warn(
-        { err, parentChannelId: this.parentChannelId },
-        'fetchWebhooks failed (missing MANAGE_WEBHOOKS?) — falling back to bot messages',
+        { parentChannelId: this.parentChannelId, count: existing.length },
+        'channel at webhook cap — falling back to bot messages for remaining speakers',
       )
       return null
     }
@@ -263,19 +250,19 @@ export class SpeakerWebhookManager {
       try {
         webhook = await this.rest.createWebhook(
           this.parentChannelId,
-          webhookName(this.recordingId, identity.speakerId),
+          webhookName(this.recordingId, speakerId),
           `ReSesh recording ${this.recordingId} — per-speaker caption webhook`,
         )
       } catch (err) {
         this.logger.warn(
-          { err, speakerId: identity.speakerId, parentChannelId: this.parentChannelId },
+          { err, speakerId, parentChannelId: this.parentChannelId },
           'createWebhook failed — falling back to bot messages for this speaker',
         )
         return null
       }
     }
 
-    this.cache.set(identity.speakerId, webhook)
+    this.cache.set(speakerId, webhook)
     return this.handle(webhook)
   }
 
@@ -306,30 +293,23 @@ export class SpeakerWebhookManager {
     )
   }
 
-  /** Shared fetch path. Returns null on any error (canManage flipped). */
+  /** The parent channel's webhooks; null when they cannot be read (see {@link unusable}). */
   private async fetchExistingWebhooks(): Promise<WebhookRef[] | null> {
-    if (this.canManage === false) return null
-    const channel = await this.rest.readChannel(this.parentChannelId).catch(() => null)
-    if (!channel || !this.isWebhookCapableTextChannel(channel)) {
-      this.canManage = false
-      return null
-    }
+    if (this.unusable) return null
     try {
-      const existing = await this.rest.listWebhooks(this.parentChannelId)
-      this.canManage = true
-      return existing
+      const channel = await this.rest.readChannel(this.parentChannelId)
+      if (!isWebhookCapableTextChannel(channel)) {
+        this.unusable = true
+        return null
+      }
+      return await this.rest.listWebhooks(this.parentChannelId)
     } catch (err) {
-      this.canManage = false
+      this.unusable = isRefusal(err)
       this.logger.warn(
-        { err, parentChannelId: this.parentChannelId },
-        'fetchWebhooks failed (missing MANAGE_WEBHOOKS?)',
+        { err, parentChannelId: this.parentChannelId, refused: this.unusable },
+        'webhooks could not be listed (missing MANAGE_WEBHOOKS, when refused) — posting as the bot',
       )
       return null
     }
-  }
-
-  private isWebhookCapableTextChannel(channel: { type: number | null }): boolean {
-    // ChannelType.GuildText === 0; webhooks live on parent text channels.
-    return channel.type === 0
   }
 }

@@ -21,6 +21,7 @@ import {
   DiscordAPIError,
   RESTJSONErrorCodes,
   type Client,
+  type Message,
   type TextChannel,
   type Webhook,
 } from 'discord.js'
@@ -99,6 +100,9 @@ export interface WebhookMessage {
 }
 
 export interface DiscordRest {
+  /** True while calls are being held back by a rate limit: a caption that is not final yet is skipped, not queued. */
+  readonly limited: boolean
+
   /**
    * Read a channel or thread by id. Resolves null when it is gone or hidden
    * (Discord's 10003 Unknown Channel or 50001 Missing Access, or no answer at
@@ -134,6 +138,9 @@ export interface DiscordRest {
    * the message is gone or is not the bot's.
    */
   editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void>
+
+  /** Whether one of the bot's own messages still carries buttons. Throws {@link DiscordRestError} when it is gone. */
+  messageHasButtons(channelId: string, messageId: string): Promise<boolean>
 
   /**
    * A guild member's display name: their nickname, then their global display
@@ -178,6 +185,8 @@ const UNREADABLE_CODES: ReadonlySet<unknown> = new Set([
 
 /** The calls straight to Discord, through discord.js. */
 export class DirectDiscordRest implements DiscordRest {
+  /** discord.js holds its own calls back. */
+  readonly limited = false
   /** The discord.js webhooks listed or made so far, which are what send and delete. */
   private readonly webhooks = new Map<string, Webhook>()
 
@@ -229,12 +238,22 @@ export class DirectDiscordRest implements DiscordRest {
     return message.id
   }
 
-  async editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void> {
+  /** One of the bot's own messages. */
+  private async ownMessage(channelId: string, messageId: string): Promise<Message> {
     const channel = await this.client.channels.fetch(channelId)
     const message =
       channel?.isTextBased() && 'messages' in channel ? await channel.messages.fetch(messageId).catch(() => null) : null
     if (!message?.editable) throw new DiscordRestError('message not found', RESTJSONErrorCodes.UnknownMessage, 404)
+    return message
+  }
+
+  async editMessage(channelId: string, messageId: string, body: MessageBody): Promise<void> {
+    const message = await this.ownMessage(channelId, messageId)
     await message.edit({ content: body.content, components: body.components as never })
+  }
+
+  async messageHasButtons(channelId: string, messageId: string): Promise<boolean> {
+    return (await this.ownMessage(channelId, messageId)).components.length > 0
   }
 
   async memberDisplayName(guildId: string, userId: string): Promise<string | null> {
@@ -294,16 +313,60 @@ export class DirectDiscordRest implements DiscordRest {
   }
 }
 
+/** The longest a call waits out a rate limit (the relay counts by the minute); a longer one fails. */
+const MAX_LIMIT_WAIT_SEC = 60
+
+/** How long a channel, member or user read is kept: captions ask for the same few over and over. */
+const READ_KEPT_MS = 5 * 60_000
+
 /** The calls through core-server's relay. */
 export class RelayDiscordRest implements DiscordRest {
+  private limitedUntil = 0
+  private readonly reads = new Map<string, { at: number; value: Promise<unknown> }>()
+
   constructor(private readonly core: CoreServerClient) {}
+
+  get limited(): boolean {
+    return Date.now() < this.limitedUntil
+  }
+
+  /**
+   * A relayed call that waits out a rate limit and is sent once more: a limited
+   * call was never carried out, so nothing is posted twice.
+   */
+  private async call(op: string, fields: Record<string, unknown>): Promise<unknown> {
+    try {
+      return await this.send(op, fields)
+    } catch (err) {
+      const wait = err instanceof DiscordRestError && err.status === 429 ? err.retryAfterSec : null
+      if (wait === null) throw err
+      this.limitedUntil = Math.max(this.limitedUntil, Date.now() + wait * 1000)
+      if (wait > MAX_LIMIT_WAIT_SEC) throw err
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000))
+      return this.send(op, fields)
+    }
+  }
+
+  /** The answer of a read made in the last few minutes, else a new one. An empty or failed read is not kept. */
+  private kept<T>(key: string, read: () => Promise<T | null>): Promise<T | null> {
+    const last = this.reads.get(key)
+    if (last && Date.now() - last.at < READ_KEPT_MS) return last.value as Promise<T | null>
+    const value = read()
+    const entry = { at: Date.now(), value }
+    this.reads.set(key, entry)
+    const forget = () => {
+      if (this.reads.get(key) === entry) this.reads.delete(key)
+    }
+    void value.then((v) => (v === null ? forget() : undefined), forget)
+    return value
+  }
 
   /**
    * One relayed call. The relay answers 200 with Discord's own status and body,
    * so a 400 or more there is Discord's failure; the relay's own refusals
    * (403, 404, 429, 502, 503) arrive as a {@link DiscordRelayError}.
    */
-  private async call(op: string, fields: Record<string, unknown>): Promise<unknown> {
+  private async send(op: string, fields: Record<string, unknown>): Promise<unknown> {
     let result
     try {
       result = await this.core.relayDiscord(op, fields)
@@ -314,15 +377,20 @@ export class RelayDiscordRest implements DiscordRest {
       throw err
     }
     if (result.status >= 400) {
-      const body = result.body as { code?: unknown; message?: unknown } | null
+      const body = result.body as { code?: unknown; message?: unknown; retry_after?: unknown } | null
       const code = typeof body?.code === 'number' ? body.code : null
       const message = typeof body?.message === 'string' ? body.message : `Discord answered ${result.status}`
-      throw new DiscordRestError(`${op}: ${message}`, code, result.status)
+      const retryAfter = typeof body?.retry_after === 'number' && body.retry_after > 0 ? body.retry_after : null
+      throw new DiscordRestError(`${op}: ${message}`, code, result.status, retryAfter)
     }
     return result.body
   }
 
-  async readChannel(channelId: string): Promise<ChannelInfo | null> {
+  readChannel(channelId: string): Promise<ChannelInfo | null> {
+    return this.kept(`channel:${channelId}`, () => this.fetchChannel(channelId))
+  }
+
+  private async fetchChannel(channelId: string): Promise<ChannelInfo | null> {
     try {
       const channel = (await this.call('channel.read', { channelId })) as {
         guild_id?: unknown
@@ -371,7 +439,16 @@ export class RelayDiscordRest implements DiscordRest {
     await this.call('message.edit', { channelId, messageId, ...body })
   }
 
-  async memberDisplayName(guildId: string, userId: string): Promise<string | null> {
+  async messageHasButtons(channelId: string, messageId: string): Promise<boolean> {
+    const message = (await this.call('message.read', { channelId, messageId })) as { components?: unknown } | null
+    return Array.isArray(message?.components) && message.components.length > 0
+  }
+
+  memberDisplayName(guildId: string, userId: string): Promise<string | null> {
+    return this.kept(`member:${guildId}:${userId}`, () => this.fetchMemberName(guildId, userId))
+  }
+
+  private async fetchMemberName(guildId: string, userId: string): Promise<string | null> {
     const member = (await this.call('member.read', { guildId, userId })) as {
       nick?: unknown
       user?: { global_name?: unknown; username?: unknown } | null
@@ -382,7 +459,11 @@ export class RelayDiscordRest implements DiscordRest {
     return null
   }
 
-  async readUser(userId: string): Promise<UserProfile> {
+  readUser(userId: string): Promise<UserProfile> {
+    return this.kept(`user:${userId}`, () => this.fetchUser(userId)) as Promise<UserProfile>
+  }
+
+  private async fetchUser(userId: string): Promise<UserProfile> {
     const user = (await this.call('user.read', { userId })) as {
       username?: unknown
       global_name?: unknown

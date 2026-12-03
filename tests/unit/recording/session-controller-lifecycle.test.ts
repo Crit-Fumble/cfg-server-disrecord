@@ -261,8 +261,8 @@ describe('empty channel', () => {
     expect(promptSends(fake.thread)).toEqual(['Looks like everyone has left. Session over?'])
     expect(controller.describe().endPromptPosted).toBe(true)
     // The button rides the prompt, keyed like the consent buttons.
-    const lastSend = fake.thread.send.mock.calls.at(-1)?.[0] as { components: Array<{ toJSON(): unknown }> }
-    expect(JSON.stringify(lastSend.components.map((r) => r.toJSON()))).toContain('end_recording:inst-1')
+    const lastSend = fake.thread.send.mock.calls.at(-1)?.[0] as { components: unknown[] }
+    expect(JSON.stringify(lastSend.components)).toContain('end_recording:inst-1')
 
     await jest.advanceTimersByTimeAsync(TIMINGS.emptyEndMs - TIMINGS.emptyPromptMs)
     await expect(stopped).resolves.toBe('channel-empty')

@@ -3,12 +3,11 @@
  * reached through DiscordRest so a hosted recording's calls go through the relay. A channel that cannot hold webhooks
  * (not a text channel, no permission, at the cap) answers null and the caller posts as the bot.
  */
-import type { DiscordRest, WebhookRef } from '../../../src/discord/discord-rest.js'
+import { DiscordRestError, type DiscordRest, type WebhookRef } from '../../../src/discord/discord-rest.js'
 import { SpeakerWebhookManager } from '../../../src/discord/speaker-webhook.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 const mine = (speaker: string): WebhookRef => ({ id: `w-${speaker}`, name: `cfg-resesh-rec-rec-1-${speaker}`, token: `t-${speaker}` })
-const identity = { speakerId: 'u1', displayName: 'Ada', avatarURL: 'https://cdn/a.png' }
 
 function setup(existing: WebhookRef[] = [], channel: { guildId: string | null; type: number | null } | null = { guildId: 'g', type: 0 }) {
   const rest = {
@@ -26,20 +25,20 @@ function setup(existing: WebhookRef[] = [], channel: { guildId: string | null; t
 describe('SpeakerWebhookManager.getOrCreate', () => {
   it("makes the speaker's webhook in the parent channel when none exists", async () => {
     const { rest, manager } = setup()
-    expect(await manager.getOrCreate(identity)).not.toBeNull()
+    expect(await manager.getOrCreate('u1')).not.toBeNull()
     expect(rest.readChannel).toHaveBeenCalledWith('parent-1')
     expect(rest.createWebhook).toHaveBeenCalledWith('parent-1', 'cfg-resesh-rec-rec-1-u1', expect.stringContaining('rec-1'))
   })
 
   it('reuses this recording\'s webhook for the speaker, and makes none', async () => {
     const { rest, manager } = setup([mine('u1')])
-    await manager.getOrCreate(identity)
+    await manager.getOrCreate('u1')
     expect(rest.createWebhook).not.toHaveBeenCalled()
   })
 
   it('sends and edits through the webhook, as the speaker, into the thread', async () => {
     const { rest, manager } = setup([mine('u1')])
-    const webhook = await manager.getOrCreate(identity)
+    const webhook = await manager.getOrCreate('u1')
     await expect(
       webhook!.send({ content: 'hello', username: 'Ada', avatarURL: 'https://cdn/a.png', threadId: 't-1' }),
     ).resolves.toEqual({ id: 'm-1' })
@@ -55,42 +54,61 @@ describe('SpeakerWebhookManager.getOrCreate', () => {
 
   it('lists and makes the webhook once for a speaker, whatever the number of captions', async () => {
     const { rest, manager } = setup()
-    await manager.getOrCreate(identity)
-    await manager.getOrCreate(identity)
+    await manager.getOrCreate('u1')
+    await manager.getOrCreate('u1')
     expect(rest.listWebhooks).toHaveBeenCalledTimes(1)
     expect(rest.createWebhook).toHaveBeenCalledTimes(1)
   })
 
   it('answers null, and lists nothing, when the parent is not a text channel or cannot be read', async () => {
     const thread = setup([], { guildId: 'g', type: 11 })
-    expect(await thread.manager.getOrCreate(identity)).toBeNull()
+    expect(await thread.manager.getOrCreate('u1')).toBeNull()
     expect(thread.rest.listWebhooks).not.toHaveBeenCalled()
     const gone = setup([], null)
-    expect(await gone.manager.getOrCreate(identity)).toBeNull()
+    expect(await gone.manager.getOrCreate('u1')).toBeNull()
     expect(gone.rest.listWebhooks).not.toHaveBeenCalled()
   })
 
   it('answers null at the 15-webhook cap, without making one or asking again', async () => {
     const full = Array.from({ length: 15 }, (_, i) => ({ id: `f-${i}`, name: `other-${i}`, token: null }))
     const { rest, manager } = setup(full)
-    expect(await manager.getOrCreate(identity)).toBeNull()
-    expect(await manager.getOrCreate({ ...identity, speakerId: 'u2' })).toBeNull()
+    expect(await manager.getOrCreate('u1')).toBeNull()
+    expect(await manager.getOrCreate('u2')).toBeNull()
     expect(rest.createWebhook).not.toHaveBeenCalled()
     expect(rest.listWebhooks).toHaveBeenCalledTimes(1)
   })
 
   it('answers null, and gives up asking, when the listing is refused', async () => {
     const { rest, manager } = setup()
-    rest.listWebhooks.mockRejectedValue(new Error('Missing Permissions'))
-    expect(await manager.getOrCreate(identity)).toBeNull()
-    expect(await manager.getOrCreate({ ...identity, speakerId: 'u2' })).toBeNull()
+    rest.listWebhooks.mockRejectedValue(new DiscordRestError('Missing Permissions', 50013, 403))
+    expect(await manager.getOrCreate('u1')).toBeNull()
+    expect(await manager.getOrCreate('u2')).toBeNull()
     expect(rest.listWebhooks).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again after a failure that may pass: core-server restarting does not cost a session its webhooks', async () => {
+    const { rest, manager } = setup()
+    rest.listWebhooks.mockRejectedValueOnce(new DiscordRestError('unreachable', null, null))
+    expect(await manager.getOrCreate('u1')).toBeNull()
+    expect(await manager.getOrCreate('u1')).not.toBeNull()
+
+    const other = setup()
+    other.rest.readChannel.mockRejectedValueOnce(new DiscordRestError('discord_unavailable', null, 502))
+    expect(await other.manager.getOrCreate('u1')).toBeNull()
+    expect(await other.manager.getOrCreate('u1')).not.toBeNull()
+  })
+
+  it('a sweep that could not reach the channel at the start leaves the webhooks to be made later', async () => {
+    const { rest, manager } = setup()
+    rest.listWebhooks.mockRejectedValueOnce(new DiscordRestError('unreachable', null, null))
+    await expect(manager.init()).resolves.toMatchObject({ unavailable: true })
+    expect(await manager.getOrCreate('u1')).not.toBeNull()
   })
 
   it('answers null for the speaker when the webhook cannot be made', async () => {
     const { rest, manager } = setup()
     rest.createWebhook.mockRejectedValue(new Error('Maximum number of webhooks reached'))
-    expect(await manager.getOrCreate(identity)).toBeNull()
+    expect(await manager.getOrCreate('u1')).toBeNull()
   })
 })
 
@@ -124,8 +142,8 @@ describe('SpeakerWebhookManager hygiene', () => {
 
   it('deletes the webhooks it made when the recording ends, and survives a failed delete', async () => {
     const { rest, manager } = setup()
-    await manager.getOrCreate(identity)
-    await manager.getOrCreate({ ...identity, speakerId: 'u2' })
+    await manager.getOrCreate('u1')
+    await manager.getOrCreate('u2')
     rest.deleteWebhook.mockRejectedValueOnce(new Error('gone'))
     await manager.cleanup()
     expect(rest.deleteWebhook).toHaveBeenCalledTimes(2)

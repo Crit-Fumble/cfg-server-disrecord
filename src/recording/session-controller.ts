@@ -70,7 +70,7 @@ import type { DiscordRest } from '../discord/discord-rest.js'
 import { createRecordingThread, postChunk, postRecording, tempDirOf } from '../discord/thread-poster.js'
 import { SpeakerWebhookManager } from '../discord/speaker-webhook.js'
 import { DEFAULT_DISCORD_WEB_BASE, messageLink } from '../discord/endpoints.js'
-import { isVoiceChannelType } from '../discord/voice-channel.js'
+import { readVoiceChannel } from '../discord/voice-channel.js'
 import { ConsentSync } from '../phone-home/consent-sync.js'
 import { CaptionAccumulator } from './caption-accumulator.js'
 import type { CoreServerClient, RecordingEndReason } from '../phone-home/core-client.js'
@@ -596,9 +596,9 @@ export class SessionController {
 
     // Look up voice members up front — used for thread invites, the
     // announcement ping list, and the member-seeding below. Cheap
-    // (`channels.fetch` only) and needs no live voice connection, so it runs
+    // (discord.js already holds them) and needs no live voice connection, so it runs
     // before the join.
-    const memberIds = await this.voiceMemberIds(p.client)
+    const memberIds = await this.voiceMemberIds()
 
     // ── Capture starts ASAP: voice.join() runs EARLY ────────────────────────
     // `join()` is the ONLY thing that establishes the VoiceConnection + audio
@@ -648,7 +648,7 @@ export class SessionController {
     // Best-effort — `createRecordingThread` returns null on failure; the
     // consent manager then flushes any queued prompts to the parent channel
     // (genuine no-thread fallback) and `deliver` refuses to post the mp3.
-    const voiceChannelName = await this.voiceChannelName(p.client)
+    const voiceChannelName = await this.voiceChannelName()
     const threadMembers = Array.from(new Set([p.invokerUserId, ...memberIds].filter((id): id is string => !!id)))
     if (p.existingThreadId) {
       // Reuse. Creating unconditionally is what produced duplicate threads
@@ -723,7 +723,7 @@ export class SessionController {
     // an uncached channel reads as "empty" only when it really is.
     this.endPromptHandler = (interaction) => this.onEndPromptInteraction(interaction)
     p.client.on('interactionCreate', this.endPromptHandler)
-    this.handleOccupancy(await this.humanVoiceMemberIds(p.client))
+    this.handleOccupancy(await this.humanVoiceMemberIds())
     this.armScheduledEnd()
 
     // Surface a recording indicator on the bot's presence/activity so
@@ -1113,18 +1113,16 @@ export class SessionController {
     if (this.endPrompt) return
     const channelId = this.threadId ?? this.params.textChannelId
     try {
-      const channel = await this.params.client.channels.fetch(channelId)
-      if (!channel || !channel.isSendable()) {
-        this.logger.warn({ recordingId: this.recordingId, channelId, trigger }, 'end prompt: channel not sendable')
-        return
-      }
       // Addressed to the host/GM when we know them (the invoker, or the
       // auto-start host) — the prompt is theirs to answer. Everyone in the
       // thread still sees it.
       const mention = this.params.invokerUserId ? `<@${this.params.invokerUserId}> ` : ''
-      const msg = await channel.send({ content: `${mention}${END_PROMPT_TEXT[trigger]}`, components: this.buildEndPromptRow() })
-      this.endPrompt = { messageId: msg.id, channelId, trigger }
-      this.logger.info({ recordingId: this.recordingId, trigger, messageId: msg.id }, 'end prompt posted')
+      const messageId = await this.params.rest.postMessage(channelId, {
+        content: `${mention}${END_PROMPT_TEXT[trigger]}`,
+        components: this.endPromptButtons(),
+      })
+      this.endPrompt = { messageId, channelId, trigger }
+      this.logger.info({ recordingId: this.recordingId, trigger, messageId }, 'end prompt posted')
     } catch (err) {
       this.logger.warn({ err, recordingId: this.recordingId, trigger }, 'end prompt post failed')
       return
@@ -1156,7 +1154,7 @@ export class SessionController {
     )
     await this.editEndPrompt(
       'Still recording — press **End recording** when you are done.',
-      this.buildEndPromptRow(),
+      this.endPromptButtons(),
     )
     const recheckMs = this.params.timings?.promptRecheckMs ?? END_PROMPT_RECHECK_MS
     this.clearRecheck()
@@ -1166,8 +1164,8 @@ export class SessionController {
   }
 
   /**
-   * One look after an unanswered prompt. Reads the channel over REST (not the
-   * cached delta) so a missed gateway event cannot keep an empty channel
+   * One look after an unanswered prompt. Reads the channel's own member list
+   * (not the last occupancy report) so a missed gateway event cannot keep an empty channel
    * recording, feeds the result through the normal occupancy path, and ends
    * the recording if nobody is there.
    */
@@ -1176,7 +1174,7 @@ export class SessionController {
       this.clearRecheck()
       return
     }
-    const humans = await this.humanVoiceMemberIds(this.params.client)
+    const humans = await this.humanVoiceMemberIds()
     this.handleOccupancy(humans)
     if (humans.length > 0) {
       this.logger.info({ recordingId: this.recordingId, trigger, humans: humans.length }, 'post-prompt look: people still here')
@@ -1247,15 +1245,17 @@ export class SessionController {
     return `end_recording:${this.params.cfg?.installationId ?? this.recordingId}`
   }
 
-  private buildEndPromptRow(): ActionRowBuilder<ButtonBuilder>[] {
+  private endPromptButtons(): unknown[] {
     return [
-      new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder()
-          .setCustomId(this.endPromptCustomId())
-          .setLabel('End recording')
-          .setStyle(ButtonStyle.Danger)
-          .setEmoji('⏹️'),
-      ),
+      new ActionRowBuilder<ButtonBuilder>()
+        .addComponents(
+          new ButtonBuilder()
+            .setCustomId(this.endPromptCustomId())
+            .setLabel('End recording')
+            .setStyle(ButtonStyle.Danger)
+            .setEmoji('⏹️'),
+        )
+        .toJSON(),
     ]
   }
 
@@ -1293,15 +1293,14 @@ export class SessionController {
     const prompt = this.endPrompt
     if (!prompt) return
     this.endPrompt = null
-    const channel = await this.params.client.channels.fetch(prompt.channelId)
-    if (!channel || !channel.isTextBased() || !('messages' in channel)) return
-    const msg = await channel.messages.fetch(prompt.messageId).catch(() => null)
-    if (!msg || !msg.editable) return
-    if (msg.components.length === 0) return
-    await msg.edit({ content: END_RESOLVED_TEXT[reason], components: [] })
+    if (!(await this.params.rest.messageHasButtons(prompt.channelId, prompt.messageId))) return
+    await this.params.rest.editMessage(prompt.channelId, prompt.messageId, {
+      content: END_RESOLVED_TEXT[reason],
+      components: [],
+    })
   }
 
-  private async editEndPrompt(content: string, components: ActionRowBuilder<ButtonBuilder>[]): Promise<void> {
+  private async editEndPrompt(content: string, components: unknown[]): Promise<void> {
     const prompt = this.endPrompt
     if (!prompt) return
     await this.editMessage(prompt.channelId, prompt.messageId, content, components)
@@ -1311,14 +1310,10 @@ export class SessionController {
     channelId: string,
     messageId: string,
     content: string,
-    components: ActionRowBuilder<ButtonBuilder>[],
+    components: unknown[],
   ): Promise<void> {
     try {
-      const channel = await this.params.client.channels.fetch(channelId)
-      if (!channel || !channel.isTextBased() || !('messages' in channel)) return
-      const msg = await channel.messages.fetch(messageId).catch(() => null)
-      if (!msg || !msg.editable) return
-      await msg.edit({ content, components })
+      await this.params.rest.editMessage(channelId, messageId, { content, components })
     } catch (err) {
       this.logger.warn({ err, recordingId: this.recordingId, messageId }, 'end prompt edit failed (best-effort)')
     }
@@ -1359,17 +1354,15 @@ export class SessionController {
     })
   }
 
-  /** Humans in the recorded channel per a REST read — the seed for the empty clock. */
-  private async humanVoiceMemberIds(client: Client): Promise<string[]> {
+  /** Humans in the recorded channel — the seed for the empty clock. */
+  private async humanVoiceMemberIds(): Promise<string[]> {
+    const { client } = this.params
     try {
-      const channel = await client.channels.fetch(this.voiceChannelId)
-      if (isVoiceChannelType(channel)) {
-        return humanMemberIds(channel.members).filter((id) => id !== client.user?.id)
-      }
+      const channel = await readVoiceChannel(client, this.voiceChannelId)
+      return channel ? humanMemberIds(channel.members).filter((id) => id !== client.user?.id) : []
     } catch {
-      /* fall through */
+      return [] // a start never fails on who is in the room
     }
-    return []
   }
 
   /**
@@ -1587,6 +1580,8 @@ export class SessionController {
     this.interimLastText.set(event.speakerId, text)
 
     this.enqueueSpeakerOp(event.speakerId, async () => {
+      // Under a rate limit the words wait for their final, which is never skipped.
+      if (this.params.rest.limited) return
       const para = this.openParagraphs.get(event.speakerId)
       // Render the in-flight words as an italic tail on the open paragraph so
       // the reader sees them land in context rather than in a message of
@@ -1711,7 +1706,7 @@ export class SessionController {
     content: string,
   ): Promise<string | null> {
     if (!this.threadId) return null
-    const webhook = await this.resolveSpeakerWebhook(speakerId, speakerName)
+    const webhook = await this.webhookManager?.getOrCreate(speakerId)
     const truncated = truncateForDiscord(content)
     if (webhook) {
       try {
@@ -1741,7 +1736,7 @@ export class SessionController {
     if (!this.threadId) return
     const truncated = truncateForDiscord(content)
     if (this.botCaptionIds.has(messageId)) return this.editBotMessage(messageId, truncated)
-    const webhook = await this.resolveSpeakerWebhook(speakerId, null)
+    const webhook = await this.webhookManager?.getOrCreate(speakerId)
     if (webhook) {
       try {
         await webhook.editMessage(messageId, { content: truncated, threadId: this.threadId })
@@ -1754,18 +1749,6 @@ export class SessionController {
       }
     }
     await this.editBotMessage(messageId, truncated)
-  }
-
-  /**
-   * Look up (or create) the speaker's webhook. `speakerName` is required
-   * for the create path; on edit we can pass null because the webhook is
-   * cached after the first interim.
-   */
-  private async resolveSpeakerWebhook(speakerId: string, speakerName: string | null) {
-    if (!this.webhookManager) return null
-    const name = speakerName ?? (await this.resolveSpeakerName(speakerId).catch(() => speakerId))
-    const avatarURL = await this.resolveSpeakerAvatar(speakerId).catch(() => null)
-    return this.webhookManager.getOrCreate({ speakerId, displayName: name, avatarURL })
   }
 
   private async resolveSpeakerAvatar(speakerId: string): Promise<string | null> {
@@ -1870,25 +1853,13 @@ export class SessionController {
     }
   }
 
-  private async voiceMemberIds(client: Client): Promise<string[]> {
-    try {
-      const channel = await client.channels.fetch(this.voiceChannelId)
-      if (isVoiceChannelType(channel)) {
-        return Array.from(channel.members.keys()).filter((id) => id !== client.user?.id)
-      }
-    } catch {
-      /* fall through */
-    }
-    return []
+  private async voiceMemberIds(): Promise<string[]> {
+    const { client } = this.params
+    const channel = await readVoiceChannel(client, this.voiceChannelId)
+    return channel ? Array.from(channel.members.keys()).filter((id) => id !== client.user?.id) : []
   }
 
-  private async voiceChannelName(client: Client): Promise<string> {
-    try {
-      const channel = await client.channels.fetch(this.voiceChannelId)
-      if (channel && 'name' in channel && channel.name) return channel.name
-    } catch {
-      /* fall through */
-    }
-    return this.voiceChannelId
+  private async voiceChannelName(): Promise<string> {
+    return (await readVoiceChannel(this.params.client, this.voiceChannelId))?.name || this.voiceChannelId
   }
 }
