@@ -6,7 +6,7 @@ import { SignJWT } from 'jose'
 import { createControlAuthenticator, DISRECORD_WORKER_SCOPE } from '../../../src/control/auth.js'
 import type { CfgHostedConfig } from '../../../src/config.js'
 
-/** Mint a JWT shaped like core-server's `disrecord-auth.ts` output. */
+/** Mint a JWT shaped like core-server's `worker-token.ts` output. */
 async function mintToken(opts: {
   secret: string
   scope?: string

@@ -10,7 +10,7 @@
  *   CFG-hosted — the per-session JWT (`CORE_SERVER_TOKEN`). core-server
  *                minted this JWT — scope='disrecord-worker' + installationId
  *                claim, HS256 over AUTH_SECRET (see core-server
- *                `src/proxy/disrecord-auth.ts`) — and injected it into the
+ *                `src/services/disrecord/worker-token.ts`) — and injected it into the
  *                container at spawn. When core-server later calls the
  *                control API it forwards the SAME JWT as the bearer, so the
  *                container authenticates by constant-time-comparing the
@@ -24,7 +24,7 @@
  *                (un-verified) the JWT body to assert scope + installationId
  *                match — a cheap structural sanity check that catches a
  *                stale/cross-wired token, matching the claim shape
- *                `disrecord-auth.ts` produces.
+ *                `worker-token.ts` produces.
  *
  * This module returns a pure predicate; `control/server.ts` wires it into
  * the Fastify `onRequest` hook.
