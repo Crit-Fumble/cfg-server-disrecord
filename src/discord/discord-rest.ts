@@ -102,9 +102,6 @@ export interface WebhookMessage {
 }
 
 export interface DiscordRest {
-  /** True while calls are being held back by a rate limit: a caption that is not final yet is skipped, not queued. */
-  readonly limited: boolean
-
   /**
    * Read a channel or thread by id. Resolves null when it is gone or hidden
    * (Discord's 10003 Unknown Channel or 50001 Missing Access, or no answer at
@@ -187,8 +184,6 @@ const UNREADABLE_CODES: ReadonlySet<unknown> = new Set([
 
 /** The calls straight to Discord, through discord.js. */
 export class DirectDiscordRest implements DiscordRest {
-  /** discord.js holds its own calls back. */
-  readonly limited = false
   /** The discord.js webhooks listed or made so far, which are what send and delete. */
   private readonly webhooks = new Map<string, Webhook>()
 
@@ -323,14 +318,9 @@ const READ_KEPT_MS = 5 * 60_000
 
 /** The calls through core-server's relay. */
 export class RelayDiscordRest implements DiscordRest {
-  private limitedUntil = 0
   private readonly reads = new Map<string, { at: number; value: Promise<unknown> }>()
 
   constructor(private readonly core: CoreServerClient) {}
-
-  get limited(): boolean {
-    return Date.now() < this.limitedUntil
-  }
 
   /**
    * A relayed call that waits out a rate limit and is sent once more: a limited
@@ -342,7 +332,6 @@ export class RelayDiscordRest implements DiscordRest {
     } catch (err) {
       const wait = err instanceof DiscordRestError && err.status === 429 ? err.retryAfterSec : null
       if (wait === null) throw err
-      this.limitedUntil = Math.max(this.limitedUntil, Date.now() + wait * 1000)
       if (wait > MAX_LIMIT_WAIT_SEC) throw err
       await new Promise((resolve) => setTimeout(resolve, wait * 1000))
       return this.send(op, fields)

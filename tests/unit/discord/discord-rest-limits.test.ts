@@ -1,10 +1,10 @@
 /**
  * RelayDiscordRest under a rate limit, and the reads it keeps. The relay allows a recording so many calls a minute, and
- * captions are edited several times a second: a limited call waits and is sent once more, and the same channel, member
- * or user is not asked for on every caption.
+ * each final caption is a call: a limited call waits and is sent once more, and the same channel, member or user is not
+ * asked for on every caption.
  */
 import { DiscordRelayError, type CoreServerClient } from '../../../src/phone-home/core-client.js'
-import { DirectDiscordRest, RelayDiscordRest } from '../../../src/discord/discord-rest.js'
+import { RelayDiscordRest } from '../../../src/discord/discord-rest.js'
 
 const relayOf = (relayDiscord: jest.Mock) => new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)
 const limitedBy = (seconds: number | null) => () => Promise.reject(new DiscordRelayError('rate_limited', 429, seconds))
@@ -20,11 +20,9 @@ describe('a rate limit', () => {
     const posted = rest.postMessage('c-1', { content: 'hi' })
     await jest.advanceTimersByTimeAsync(2_900)
     expect(relay).toHaveBeenCalledTimes(1)
-    expect(rest.limited).toBe(true)
     await jest.advanceTimersByTimeAsync(200)
     await expect(posted).resolves.toBe('m-1')
     expect(relay).toHaveBeenCalledTimes(2)
-    expect(rest.limited).toBe(false)
   })
 
   it("waits out Discord's own limit, which the relay passes back as Discord's answer", async () => {
@@ -50,10 +48,8 @@ describe('a rate limit', () => {
     await expect(relayOf(none).postMessage('c-1', { content: 'hi' })).rejects.toMatchObject({ status: 429 })
     expect(none).toHaveBeenCalledTimes(1)
     const long = jest.fn().mockImplementation(limitedBy(61))
-    const rest = relayOf(long)
-    await expect(rest.postMessage('c-1', { content: 'hi' })).rejects.toMatchObject({ retryAfterSec: 61 })
+    await expect(relayOf(long).postMessage('c-1', { content: 'hi' })).rejects.toMatchObject({ retryAfterSec: 61 })
     expect(long).toHaveBeenCalledTimes(1)
-    expect(rest.limited).toBe(true)
   })
 
   it('never sends again after any other failure: the call may have been carried out', async () => {
@@ -62,10 +58,6 @@ describe('a rate limit', () => {
     })
     await expect(relayOf(relay).postMessage('c-1', { content: 'hi' })).rejects.toMatchObject({ status: null })
     expect(relay).toHaveBeenCalledTimes(1)
-  })
-
-  it('is discord.js’s own to keep on the direct path', () => {
-    expect(new DirectDiscordRest({} as never).limited).toBe(false)
   })
 })
 

@@ -1,8 +1,8 @@
 /**
  * Thread captions coalesce consecutive finals into a paragraph (#11).
  *
- * Edit-in-place handles interim → final WITHIN one utterance; this coalesces
- * final → final. Without it a monologue segmented into 30 finals becomes 30
+ * Only finals reach the thread, and consecutive finals coalesce into one
+ * message. Without it a monologue segmented into 30 finals becomes 30
  * thread messages — past Discord's ~5-per-5s ceiling, where 429s start
  * dropping lines silently, and a wall of one-liners in the artifact people
  * scroll back through.
@@ -113,7 +113,6 @@ function baseParams(): SessionControllerParams {
 }
 
 interface Privates {
-  onInterim(event: unknown): void
   postFinalCaption(event: unknown): void
   postCaption(speakerId: string, speakerName: string, content: string): Promise<string | null>
   editCaption(speakerId: string, messageId: string, content: string): Promise<void>
@@ -263,40 +262,5 @@ describe('a pause closes every open paragraph', () => {
 
     expect(posts).toEqual(['The door creaks open.', 'A figure stirs.'])
     expect(edits).toEqual([{ id: 'msg-1', content: 'The door creaks open. Inside, torchlight flickers.' }])
-  })
-})
-
-describe('under a rate limit', () => {
-  /** The controller's rest, limited or not as the test says. */
-  async function limitable() {
-    const made = await makeController()
-    const rest = { limited: false }
-    ;(made.controller as unknown as { params: { rest: unknown } }).params.rest = rest
-    return { ...made, rest }
-  }
-
-  it('skips words that are not final yet, and never a final', async () => {
-    const { controller, posts, edits, rest } = await limitable()
-    priv(controller).onInterim(finalEvent('gm', 'the door'))
-    await drain(controller)
-    expect(posts).toEqual(['*the door*'])
-
-    rest.limited = true
-    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2_000)
-    priv(controller).onInterim(finalEvent('gm', 'the door creaks'))
-    await drain(controller)
-    expect(edits).toEqual([])
-
-    priv(controller).postFinalCaption(finalEvent('gm', 'The door creaks open.'))
-    await drain(controller)
-    expect(edits).toEqual([{ id: 'msg-1', content: 'The door creaks open.' }])
-  })
-
-  it('drops an interim already queued when the limit began', async () => {
-    const { controller, posts, rest } = await limitable()
-    priv(controller).onInterim(finalEvent('gm', 'the door'))
-    rest.limited = true
-    await drain(controller)
-    expect(posts).toEqual([])
   })
 })

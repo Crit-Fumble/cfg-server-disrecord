@@ -52,9 +52,8 @@ export const DEEPGRAM_STREAM_TUNING: DeepgramStreamTuning = {
    *     messages per minute — see #11
    *
    * 3000ms merges sentences separated by a normal speaking pause into one
-   * segment. Cost: a final lands up to 1.5s later than at 1500. The interim
-   * caption already shows live text, so perceived latency barely moves —
-   * accuracy, not latency, is what this trades for.
+   * segment. Cost: a final lands up to 1.5s later than at 1500: accuracy,
+   * not latency, is what this trades for.
    */
   utteranceEndMs: 3000,
   /**
@@ -83,20 +82,6 @@ export interface TranscriptFinalEvent {
   words: DeepgramWord[]
 }
 
-/**
- * Interim (in-progress) transcript event — fired as the speaker is talking,
- * before Deepgram finalizes the utterance. The text rewrites itself as more
- * audio arrives; consumers should expect to *replace* their last interim
- * render for the same speaker rather than append. Each utterance from a
- * given speaker emits a stream of interims followed by exactly one final.
- */
-export interface TranscriptInterimEvent {
-  speakerId: string
-  speakerName: string
-  transcript: string
-  isRedacted: boolean
-}
-
 export interface RecordingSessionParams {
   /**
    * Deepgram token provider — resolves the websocket credential per speaker
@@ -114,15 +99,6 @@ export interface RecordingSessionParams {
   resolveSpeakerName: (userId: string) => Promise<string>
   /** Called once per finalized transcript (consented + redacted placeholders). */
   onTranscriptFinal: (event: TranscriptFinalEvent) => void | Promise<void>
-  /**
-   * Optional: called for each interim (non-final) transcript update so
-   * consumers can render in-progress captions. Redacted speakers do NOT
-   * fire this callback (their final fires as a [redacted] placeholder).
-   * The same utterance can fire many interims followed by exactly one
-   * final — consumers should treat each interim as a replacement for the
-   * prior one keyed on speakerId.
-   */
-  onTranscriptInterim?: (event: TranscriptInterimEvent) => void
   /**
    * Consent set. When provided, speakers NOT in the set are redacted — a
    * single `[redacted]` placeholder is emitted per turn instead of opening
@@ -149,7 +125,6 @@ export class RecordingSession {
   private readonly keyterms: string[]
   private readonly resolveSpeakerName: (userId: string) => Promise<string>
   private readonly onTranscriptFinal: (event: TranscriptFinalEvent) => void | Promise<void>
-  private readonly onTranscriptInterim: ((event: TranscriptInterimEvent) => void) | null
   private readonly consentedUserIds: Set<string> | null
   private readonly logger: Logger | null
 
@@ -187,7 +162,7 @@ export class RecordingSession {
    * emits opus frames while a user is actively speaking — during silence
    * NO frames flow to Deepgram, so Deepgram's `utterance_end_ms` (which
    * measures silence WITHIN the audio stream) never trips, and the
-   * interim live caption sits open across arbitrary wall-clock silence.
+   * utterance stays open across arbitrary wall-clock silence.
    * The next speech burst from the same user (potentially minutes
    * later) gets appended to the same utterance.
    *
@@ -214,7 +189,6 @@ export class RecordingSession {
     this.keyterms = params.keyterms ?? []
     this.resolveSpeakerName = params.resolveSpeakerName
     this.onTranscriptFinal = params.onTranscriptFinal
-    this.onTranscriptInterim = params.onTranscriptInterim ?? null
     this.consentedUserIds = params.consentedUserIds ?? null
     this.logger = params.logger ?? null
   }
@@ -318,26 +292,9 @@ export class RecordingSession {
       const text = ev.transcript.trim()
       if (!text) return
 
-      // Interim: fire to the optional callback for live caption rendering
-      // (consented speakers only — redacted users shouldn't have their
-      // in-progress text leak even briefly). Then fall through; finals
-      // continue to flow on the same event channel.
-      if (!ev.isFinal) {
-        const isConsented = this.consentedUserIds == null || this.consentedUserIds.has(userId)
-        if (this.onTranscriptInterim && isConsented) {
-          try {
-            this.onTranscriptInterim({
-              speakerId: userId,
-              speakerName,
-              transcript: text,
-              isRedacted: false,
-            })
-          } catch (err) {
-            this.logger?.warn({ err, userId }, 'onTranscriptInterim threw')
-          }
-        }
-        return
-      }
+      // Only a final is a caption. Deepgram sends in-progress results too,
+      // since UtteranceEnd needs them (deepgram/client.ts), and they are dropped.
+      if (!ev.isFinal) return
 
       // Anchor each final to WALL CLOCK at arrival — NOT Deepgram's per-stream
       // word offsets. Those offsets count only audio STREAMED on the socket,

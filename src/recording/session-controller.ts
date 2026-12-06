@@ -59,7 +59,7 @@ import {
 import { VoiceCapture, humanMemberIds } from '../gateway/voice-capture.js'
 import { PcmCapture } from './pcm-capture.js'
 import { ActiveTimeMeter } from './active-time-meter.js'
-import { RecordingSession, type TranscriptFinalEvent, type TranscriptInterimEvent } from './recording-session.js'
+import { RecordingSession, type TranscriptFinalEvent } from './recording-session.js'
 import { buildDeepgramTokenProvider } from '../deepgram/index.js'
 import { ConsentManager } from '../consent/consent-manager.js'
 import { FileConsentStore, type ConsentStore } from '../consent/consent-store.js'
@@ -142,11 +142,6 @@ const END_RESOLVED_TEXT: Record<StopReason, string> = {
   shutdown: 'Recording ended.',
 }
 
-/** Wrap text in Discord italic markers — used for the "being said" interim render. */
-function italic(text: string): string {
-  return `*${text}*`
-}
-
 /** Join two caption fragments with a single space, tolerating an empty left side. */
 function joinCaption(left: string, right: string): string {
   return left ? `${left} ${right}` : right
@@ -165,7 +160,7 @@ function truncateForDiscord(content: string): string {
 interface OpenParagraph {
   /** The Discord message backing this paragraph. */
   messageId: string
-  /** Finalized text committed so far. Excludes any italic interim tail. */
+  /** Finalized text committed so far. */
   committed: string
   /** Last time this paragraph was posted to or edited, for the silence gap. */
   lastActivityAt: number
@@ -374,9 +369,6 @@ export class SessionController {
    *
    * A speaker holds one OPEN PARAGRAPH: a single message that consecutive
    * finals are appended into by editing, rather than one message per final.
-   * Interims render as the committed text plus an italic tail on that same
-   * message, so a reader watches the line refine itself and then settle into
-   * the paragraph.
    *
    * Clearing the slot on every final would turn a monologue split into 30
    * finals into 30 messages — past Discord's ~5-per-5s ceiling, where 429s
@@ -393,19 +385,12 @@ export class SessionController {
    * of order.
    */
   private lastPostedMessageId: string | null = null
-  /** Per-speaker throttle so we don't spam Discord edits on every interim. */
-  private interimLastEditAt = new Map<string, number>()
-  /** Last interim text per speaker — avoids edits when nothing actually changed. */
-  private interimLastText = new Map<string, string>()
   /**
-   * Per-speaker async queue. Serializes interim/final ops for a speaker so
-   * the first-interim POST resolves (and writes its message id) before any
-   * subsequent edit fires — fixes the race where parallel interims each
-   * posted a fresh message because none of them saw the id yet.
+   * Per-speaker async queue. Serializes a speaker's caption posts and edits, so the
+   * post that opens a paragraph resolves (and writes its message id) before the
+   * edit that appends the next line fires.
    */
   private speakerOpQueue = new Map<string, Promise<void>>()
-  /** Minimum gap between consecutive edits per speaker (ms). Stays under Discord's 5/5s edit limit. */
-  private readonly INTERIM_EDIT_THROTTLE_MS = 800
   /**
    * Silence after which the next utterance starts a new paragraph. A genuine
    * pause is a natural break and keeps a multi-hour transcript readable; well
@@ -555,7 +540,6 @@ export class SessionController {
       keyterms: channelSettings.keyterms,
       resolveSpeakerName: (userId) => this.resolveSpeakerName(userId),
       onTranscriptFinal: (event: TranscriptFinalEvent) => this.onTranscript(event),
-      onTranscriptInterim: (event: TranscriptInterimEvent) => this.onInterim(event),
       logger: this.logger,
     })
     // Keep the RecordingSession consent set in sync with the manager.
@@ -1519,14 +1503,11 @@ export class SessionController {
       endSec: event.endSec,
     })
 
-    // Stream the finalized utterance into the live thread (best-effort).
-    // Redacted utterances are skipped — surfacing a non-consenting speaker's
-    // words would defeat the redaction. The VTT posted at stop still
-    // includes the complete record.
-    //
-    // If we already posted an interim message for this speaker's in-flight
-    // utterance, EDIT it to the final (corrected) text in non-italic form
-    // and clear the slot. Otherwise post a fresh final message.
+    // Stream the finalized utterance into the live thread (best-effort). Only
+    // finals reach the thread: a line appears once it is said, never as
+    // in-progress text. Redacted utterances are skipped — surfacing a
+    // non-consenting speaker's words would defeat the redaction. The VTT
+    // posted at stop still includes the complete record.
     if (this.threadId && !event.isRedacted) {
       this.postFinalCaption(event)
     }
@@ -1548,54 +1529,6 @@ export class SessionController {
   }
 
   /**
-   * Live-caption flow: each speaker posts via their own Discord webhook
-   * (name + avatar = speaker), so Discord's chat renderer auto-groups
-   * consecutive same-speaker messages under one header — the "paragraph
-   * under one speaker" UX. Per-speaker ops are serialized through
-   * {@link enqueueSpeakerOp} so the first interim's POST resolves (and
-   * registers its message id) before any subsequent edit fires — fixes
-   * the race where parallel interims each posted a fresh message
-   * because none of them had the id yet.
-   *
-   * Falls back to bot messages (with explicit speaker label in the text)
-   * when webhooks aren't available — missing MANAGE_WEBHOOKS, hitting
-   * Discord's 15-webhooks-per-channel cap, or a create error.
-   */
-  private onInterim(event: TranscriptInterimEvent): void {
-    if (!this.threadId) return
-    const text = event.transcript.trim()
-    if (!text) return
-    // Don't reflip transcriptionDelivered here — interims aren't billable
-    // value; the surcharge gate waits for the first FINAL transcript.
-
-    // Throttle + dedup synchronously, BEFORE enqueueing the op, so a chatty
-    // Deepgram stream doesn't fill the queue with no-op edits.
-    const existing = this.openParagraphs.get(event.speakerId)
-    if (existing) {
-      const last = this.interimLastEditAt.get(event.speakerId) ?? 0
-      if (Date.now() - last < this.INTERIM_EDIT_THROTTLE_MS) return
-      if (this.interimLastText.get(event.speakerId) === text) return
-    }
-    this.interimLastEditAt.set(event.speakerId, Date.now())
-    this.interimLastText.set(event.speakerId, text)
-
-    this.enqueueSpeakerOp(event.speakerId, async () => {
-      // Under a rate limit the words wait for their final, which is never skipped.
-      if (this.params.rest.limited) return
-      const para = this.openParagraphs.get(event.speakerId)
-      // Render the in-flight words as an italic tail on the open paragraph so
-      // the reader sees them land in context rather than in a message of
-      // their own.
-      if (para && this.canContinueParagraph(para, text)) {
-        para.lastActivityAt = Date.now()
-        await this.editCaption(event.speakerId, para.messageId, joinCaption(para.committed, italic(text)))
-        return
-      }
-      await this.openParagraphWith(event.speakerId, event.speakerName, italic(text), '')
-    })
-  }
-
-  /**
    * True while a paragraph may still absorb `addition`: it is still the last
    * message in the thread, the speaker has not gone quiet, and it has room.
    */
@@ -1605,11 +1538,7 @@ export class SessionController {
     return joinCaption(para.committed, addition).length <= this.PARAGRAPH_MAX_CHARS
   }
 
-  /**
-   * Post a fresh message and make it the speaker's open paragraph. `committed`
-   * is what the paragraph should remember as finalized — empty for an interim,
-   * whose words are not yet final.
-   */
+  /** Post a fresh message and make it the speaker's open paragraph, holding `committed`. */
   private async openParagraphWith(
     speakerId: string,
     speakerName: string,
@@ -1632,20 +1561,15 @@ export class SessionController {
   }
 
   /**
-   * Land the final transcript. Edits the in-flight interim message if we
-   * posted one for this utterance; otherwise posts fresh. Either way
-   * clears the speaker's interim slot so the next utterance starts a new
-   * message — Discord groups consecutive same-speaker messages visually.
+   * Land the final transcript: appended to the speaker's open paragraph while
+   * it is still the thread's last message and has room, else posted as a new
+   * one. Each speaker posts through their own webhook (name + avatar = speaker),
+   * so Discord groups consecutive same-speaker messages under one header.
    *
-   * Why edit-in-place rather than batching: Discord rate-limits messages per
-   * channel (~5 per 5s) and caps them at 2000 chars, so one POST per utterance
-   * gets 429'd and silently drops lines. core-server once carried a queue-and-
-   * coalesce layer for this (`transcript-thread-poster`, deleted — it was never
-   * wired up). Editing one message per in-flight utterance solves the same
-   * problem with fewer calls AND gives live-updating captions, which batching
-   * cannot: the reader watches a line refine itself instead of waiting for a
-   * drain tick. `enqueueSpeakerOp` serializes per speaker so an edit can never
-   * race the post that created the message it edits.
+   * Why a paragraph rather than one POST per line: Discord rate-limits messages
+   * per channel (~5 per 5s) and caps them at 2000 chars, so a message per line
+   * gets 429'd and drops lines. `enqueueSpeakerOp` serializes per speaker so an
+   * edit can never race the post that created the message it edits.
    */
   private postFinalCaption(event: TranscriptFinalEvent): void {
     if (!this.threadId) return
@@ -1653,9 +1577,6 @@ export class SessionController {
     if (!text) return
 
     this.enqueueSpeakerOp(event.speakerId, async () => {
-      this.interimLastEditAt.delete(event.speakerId)
-      this.interimLastText.delete(event.speakerId)
-
       const para = this.openParagraphs.get(event.speakerId)
       if (para && this.canContinueParagraph(para, text)) {
         para.committed = joinCaption(para.committed, text)
@@ -1676,8 +1597,6 @@ export class SessionController {
     for (const speakerId of this.speakerOpQueue.keys()) {
       this.enqueueSpeakerOp(speakerId, async () => {
         this.openParagraphs.delete(speakerId)
-        this.interimLastEditAt.delete(speakerId)
-        this.interimLastText.delete(speakerId)
       })
     }
   }
