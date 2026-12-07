@@ -30,10 +30,9 @@ import { buildDeepgramTokenProvider } from '@/clients/deepgram/token-provider.js
 import { ConsentManager } from '@/services/consent/consent-manager.js'
 import { FileConsentStore, type ConsentStore } from '@/clients/consent-store.js'
 import type { ChannelSettings } from '@/services/settings/settings-store.js'
-import { processRecording } from '@/services/recording/post-process.js'
+import { processRecording, type PostProcessResult } from '@/services/recording/post-process.js'
 import { ChunkRecorder, type ChunkInfo } from '@/services/recording/chunk-recorder.js'
-import { createRecordingThread, postChunk, postRecording, tempDirOf } from '@/services/discord/thread-poster.js'
-import { DEFAULT_DISCORD_WEB_BASE, messageLink } from '@/config/discord-endpoints.js'
+import { createRecordingThread, postChunk } from '@/services/discord/thread-poster.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
@@ -44,6 +43,7 @@ import { CaptionThread } from '@/services/recording/session-runner/caption-threa
 import { speakerName } from '@/services/recording/session-runner/speakers.js'
 import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
 import { reportEnded, reportParticipants, reportThread } from '@/services/recording/session-runner/reports.js'
+import { deliverRecording } from '@/services/recording/session-runner/deliver.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export class SessionRunner {
@@ -725,73 +725,13 @@ export class SessionRunner {
     }
   }
 
-  private async deliver(result: Awaited<ReturnType<typeof processRecording>>): Promise<void> {
-    if (!result) return
-    const p = this.params
-    // Reuse the thread created at session start so the mp3 lands in the
-    // same place live captions streamed into. If start-time thread creation
-    // failed (`threadId === null`), we DO NOT fall back to the parent
-    // channel — posting a recording publicly is a privacy violation
-    // regardless of surface. The audio is already written to the sink, so
-    // nothing is lost; the operator gets a loud, actionable log.
-    if (!this.threadId) {
-      this.logger.error(
-        {
-          recordingId: this.recordingId,
-          guildId: this.guildId,
-          textChannelId: p.textChannelId,
-        },
-        'recording NOT posted to Discord: no private thread was created at session start. ' +
-          'Two usual causes: the bot is missing the "Create Private Threads" permission, or ' +
-          'textChannelId is not a standard text channel (a voice channel cannot parent a thread). ' +
-          'The audio is safe — self-host writes it under OUTPUT_DIR, CFG-hosted keeps it in object storage.',
-      )
-      return
-    }
-    this.logger.info(
-      { recordingId: this.recordingId, threadId: this.threadId, mp3Bytes: result.sizeBytes },
-      '[deliver] posting recording to thread',
-    )
-    const posted = await postRecording(
-      p.client,
-      p.rest,
-      this.threadId,
-      this.recordingId,
-      tempDirOf(result.mp3Path),
-      result,
-      result.captions,
-      this.redactedSpeakerIds(),
-      this.logger,
-    )
-    this.logger.info(
-      { recordingId: this.recordingId, threadId: this.threadId, posted },
-      '[deliver] postRecording returned',
-    )
-
-    // cs#352: tell core the MP3 actually landed in this thread, so its forum
-    // sync stops posting a duplicate artifact link. ONLY on a full post —
-    // the flag is monotonic core-side, so a partial/failed upload sends
-    // nothing rather than false. parentChannelId is resent because core
-    // writes `recordingThreadParentId: body.parentChannelId ?? null` —
-    // omitting it would silently null the stored parent. Best-effort via
-    // reportThread (warn-and-continue): a failed report never fails delivery.
-    if (posted) {
-      await reportThread(p, this.threadId, p.textChannelId, true)
-    }
-
-    // End-of-session "Back to Top" link. Anchors on the session-start
-    // announcement (first message in the thread) so users can jump back
-    // to the start of a multi-hour transcript in one click. Best-effort;
-    // a missing first-message id (thread post failed) or a send error
-    // just skips the link — the mp3 + VTT have already landed above.
-    if (this.threadId && this.firstThreadMessageId) {
-      try {
-        const url = messageLink(p.discordWebBase ?? DEFAULT_DISCORD_WEB_BASE, p.guildId, this.threadId, this.firstThreadMessageId)
-        await p.rest.postMessage(this.threadId, { content: `# [Back to Top](${url})` })
-      } catch (err) {
-        this.logger.warn({ err, recordingId: this.recordingId }, 'Back-to-Top link post failed (best-effort)')
-      }
-    }
+  /** Post the finished recording into the thread; see {@link deliverRecording}. */
+  private deliver(result: PostProcessResult | null): Promise<void> {
+    return deliverRecording(this.params, result, {
+      threadId: this.threadId,
+      firstThreadMessageId: this.firstThreadMessageId,
+      redactedSpeakerIds: () => this.redactedSpeakerIds(),
+    })
   }
 
   private onTranscript(event: TranscriptFinalEvent): void {
