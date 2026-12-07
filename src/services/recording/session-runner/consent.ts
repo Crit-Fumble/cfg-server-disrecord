@@ -78,6 +78,24 @@ export class SessionConsent {
   }
 
   /**
+   * Ready consent for a join that comes before the thread exists:
+   *
+   *   1. Seed members-at-start as `seen`/`pending` so `noteSpeaker` (fired by
+   *      the speaking/voiceStateUpdate listeners join() registers) is a no-op
+   *      for them — no per-member prompt; their surface is the 3-button row
+   *      on the thread's announcement. This is local (no Discord calls), so it
+   *      runs BEFORE join() to fully pre-empt the double-prompt path.
+   *   2. Tell the consent manager a thread IS coming (`expectThread`). Any
+   *      consent prompt that fires in the join→setThreadId window is then
+   *      QUEUED (not leaked to the parent channel) and flushed into the
+   *      thread once the thread's open() calls `setThreadId`.
+   */
+  async prepareForJoin(memberIds: string[]): Promise<void> {
+    await this.manager.promptInitial(memberIds)
+    this.manager.expectThread()
+  }
+
+  /**
    * CFG-hosted: wire the consent-sync for LATE pushed updates from core-server (Activity toggle, mid-session Discord
    * button click). The initial seed is {@link seed}'s.
    */

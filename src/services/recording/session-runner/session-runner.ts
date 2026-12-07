@@ -149,20 +149,9 @@ export class SessionRunner {
     // `join()` is the ONLY thing that establishes the VoiceConnection + audio receiver, and @discordjs/voice has no
     // pre-buffer. Delaying it behind the ~4 awaited Discord REST round-trips of thread creation would permanently drop
     // the opening audio — including the auto-consented host/invoker's session-start narration (they pass the consent
-    // gate immediately, so their early audio WOULD be captured if a connection existed). So we join first and reconcile
-    // the thread-creation race a different way:
-    //
-    //   1. Seed members-at-start as `seen`/`pending` so `noteSpeaker` (fired by
-    //      the speaking/voiceStateUpdate listeners join() registers) is a no-op
-    //      for them — no per-member prompt; their surface is the 3-button row
-    //      on the announcement below. This is local (no Discord calls), so it
-    //      runs BEFORE join() to fully pre-empt the double-prompt path.
-    //   2. Tell the consent manager a thread IS coming (`expectThread`). Any
-    //      consent prompt that fires in the join→setThreadId window is then
-    //      QUEUED (not leaked to the parent channel) and flushed into the
-    //      thread once `setThreadId` resolves below.
-    await this.consent.manager.promptInitial(memberIds)
-    this.consent.manager.expectThread()
+    // gate immediately, so their early audio WOULD be captured if a connection existed). So we join first, and consent
+    // reconciles the thread-creation race: see SessionConsent.prepareForJoin.
+    await this.consent.prepareForJoin(memberIds)
     // If the join fails, no thread or announcement exists yet (we join BEFORE creating them), so there's no orphaned
     // thread + "click to consent" surface for a recording that never starts. We DO still need to detach the consent
     // manager's interactionCreate listener — the runner is never committed to the registry on a start() throw, so
