@@ -58,6 +58,22 @@ Mock a module by its `@/` path. A mock is matched by path, not checked by `tsc`:
 exists, a mock of the old path stops catching it and the real code runs. Move a symbol and its mocks together, and leave
 no re-export behind.
 
+## How it is enforced
+
+- `scripts/check-layer-order.mjs` (`npm run check:layers`, in pre-commit and CI) reads every file in `src/` and fails on:
+  - an import that points up a layer;
+  - a route that imports `services/`, or a client other than the logger;
+  - a controller that imports another controller or Fastify;
+  - a util that does I/O, reads the environment, imports above `utils/` or holds module state;
+  - `process.env` outside `config/`;
+  - an `index.ts` other than `src/index.ts`;
+  - a file over 400 lines, and any over 800.
+
+  It also fails on a top-level entry of `src/` that its layer list does not name, and on an import it cannot resolve.
+- `tests/unit/layout.test.ts` (`npm test`): tests beside their source, and every `jest.mock` path naming a file.
+- `tests/unit/scripts/check-layer-order.test.ts` shows the checker failing on each break.
+- Every rule holds at zero: there is no list of exceptions.
+
 ## Moving a file
 
 Move it with its tests and its mocks in one commit, and change nothing else in that commit, so `git diff -M` shows a

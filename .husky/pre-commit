@@ -7,3 +7,7 @@ if ! command -v gitleaks > /dev/null 2>&1; then
   exit 1
 fi
 gitleaks protect --staged --config .gitleaks.toml --redact --no-banner
+
+# Every file in its home, by docs/layout.md: imports point down the layers, routes call controllers, utils stay pure,
+# only config/ reads the environment, no index files, and no file over 400 lines.
+node scripts/check-layer-order.mjs

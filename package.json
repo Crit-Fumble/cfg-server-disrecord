@@ -19,6 +19,7 @@
     "build": "tsc && tsc-alias -f && node scripts/check-dist-aliases.mjs",
     "start": "node dist/index.js serve",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "check:layers": "node scripts/check-layer-order.mjs",
     "clean": "rimraf dist",
     "test": "jest --config jest.config.cjs",
     "test:unit": "jest --config jest.config.cjs --testPathPatterns=src/ --testPathPatterns=tests/unit",

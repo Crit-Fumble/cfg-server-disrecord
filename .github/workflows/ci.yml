@@ -27,5 +27,7 @@ jobs:
           check-latest: true
           cache: 'npm'
       - run: npm ci
+      # Every file in its home, by docs/layout.md. Here as well as in pre-commit, which a commit made without the hooks skips.
+      - run: npm run check:layers
       - run: npm run typecheck
       - run: npm test
