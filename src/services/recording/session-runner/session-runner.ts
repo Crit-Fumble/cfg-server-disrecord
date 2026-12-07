@@ -40,7 +40,7 @@ import { BillingClock } from '@/services/recording/session-runner/billing.js'
 import { CaptionThread } from '@/services/recording/session-runner/caption-thread.js'
 import { speakerName } from '@/services/recording/session-runner/speakers.js'
 import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
-import { reportEnded, reportParticipants } from '@/services/recording/session-runner/reports.js'
+import { reportEnded, reportParticipants, reportTranscript } from '@/services/recording/session-runner/reports.js'
 import { deliverRecording, mixRecording } from '@/services/recording/session-runner/deliver.js'
 import { openConsent, openThread, readChannelSettings, seedConsent, voiceMemberIds } from '@/services/recording/session-runner/start.js'
 import type { Logger } from '@/clients/logger/logger.js'
@@ -618,20 +618,8 @@ export class SessionRunner {
       this.captionThread.postFinal(event)
     }
 
-    // CFG-hosted: phone the finalized utterance home so core-server can
-    // persist it + fan out the live-caption SSE. No-op self-host (the
-    // core client is a no-op when `cfg` is absent), best-effort otherwise.
-    if (this.params.cfg) {
-      void this.params.core.postTranscript({
-        speakerId: event.speakerId,
-        speakerName: event.speakerName,
-        transcript: event.transcript,
-        isRedacted: event.isRedacted,
-        startSec: event.startSec,
-        endSec: event.endSec,
-        words: event.words.length > 0 ? event.words : undefined,
-      })
-    }
+    // CFG-hosted: phone the utterance home, words and all.
+    reportTranscript(this.params, event)
   }
 
   private redactedSpeakerIds(): Set<string> {
