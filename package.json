@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "clean": "rimraf dist",
     "test": "jest --config jest.config.cjs",
-    "test:unit": "jest --config jest.config.cjs --testPathPatterns=tests/unit",
+    "test:unit": "jest --config jest.config.cjs --testPathPatterns=src/ --testPathPatterns=tests/unit",
     "test:integration": "jest --config jest.config.cjs --testPathPatterns=tests/integration",
     "prepare": "husky"
   },

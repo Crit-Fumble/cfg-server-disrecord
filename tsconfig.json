@@ -25,5 +25,6 @@
     }
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "tests"]
+  // A test sits beside its source (docs/layout.md) and never reaches dist/: this ships as a production image.
+  "exclude": ["node_modules", "dist", "tests", "src/**/*.test.ts"]
 }

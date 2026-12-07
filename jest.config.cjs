@@ -2,9 +2,9 @@
 module.exports = {
   testEnvironment: 'node',
   testMatch: [
-    '**/tests/unit/**/*.test.ts',
-    '**/tests/integration/**/*.test.ts',
-    '**/src/**/__tests__/**/*.test.ts',
+    '<rootDir>/src/**/*.test.ts',
+    '<rootDir>/tests/unit/**/*.test.ts',
+    '<rootDir>/tests/integration/**/*.test.ts',
   ],
   moduleNameMapper: {
     // A module by its alias, with or without the .js the build emits.
