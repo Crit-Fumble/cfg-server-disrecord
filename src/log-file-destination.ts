@@ -20,18 +20,13 @@
 
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
 import { join } from 'node:path'
-
-/** Where the worker's output volume is mounted. Mirrors src/config/standalone.ts's default. */
-const DEFAULT_OUTPUT_DIR = '/data/recordings'
+import { logFileConfig } from '@/config/logging.js'
 
 /**
  * Underscore-prefixed so it can never collide with a recordingId directory
  * written alongside it by the output sink.
  */
 const LOG_DIR_NAME = '_logs'
-
-/** Default ceiling per worker boot. Far above a healthy session (~20 KB). */
-const DEFAULT_MAX_BYTES = 32 * 1024 * 1024
 
 export interface LogFileDestination {
   stream: NodeJS.WritableStream
@@ -73,28 +68,24 @@ function capped(stream: WriteStream, maxBytes: number): NodeJS.WritableStream {
  * Open the worker's log file, or return null when file logging is off or
  * unavailable. Never throws: an unwritable volume must still leave a fully
  * working, stdout-logging worker.
- *
- * Reads env directly rather than the resolved config, because the logger is
- * constructed at module load — before config is resolved.
  */
 export function openLogFileDestination(): LogFileDestination | null {
-  if (process.env.DISRECORD_LOG_TO_FILE === '0') return null
+  const config = logFileConfig()
+  if (!config) return null
 
-  const outputDir = process.env.OUTPUT_DIR ?? DEFAULT_OUTPUT_DIR
-  const dir = join(outputDir, LOG_DIR_NAME)
+  const dir = join(config.outputDir, LOG_DIR_NAME)
   // Identify the boot, not just the session: a worker that is restarted or
   // adopted must not overwrite the log that explains why it restarted. The
   // pid + counter suffix keeps two boots inside the same millisecond distinct.
   const bootId = new Date().toISOString().replace(/[:.]/g, '-')
-  const installationId = process.env.DISRECORD_INSTALLATION_ID ?? 'standalone'
-  const path = join(dir, `worker-${installationId}-${bootId}-${process.pid}-${++openCount}.log`)
+  const path = join(dir, `worker-${config.installationId}-${bootId}-${process.pid}-${++openCount}.log`)
 
   try {
     mkdirSync(dir, { recursive: true })
     const stream = createWriteStream(path, { flags: 'a' })
     // A later EPIPE/ENOSPC must not become an unhandled error event.
     stream.on('error', () => undefined)
-    const maxBytes = Number(process.env.DISRECORD_LOG_FILE_MAX_BYTES ?? DEFAULT_MAX_BYTES)
+    const { maxBytes } = config
     return {
       stream: Number.isFinite(maxBytes) && maxBytes > 0 ? capped(stream, maxBytes) : stream,
       path,

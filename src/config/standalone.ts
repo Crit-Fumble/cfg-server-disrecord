@@ -12,6 +12,9 @@
 
 import { DEFAULT_DISCORD_API_BASE, DEFAULT_DISCORD_WEB_BASE, type DiscordEndpoints } from '@/config/discord-endpoints.js'
 
+/** Where the worker's output volume is mounted: finished recordings, and the worker's log file. */
+export const DEFAULT_OUTPUT_DIR = '/data/recordings'
+
 function requireEnv(name: string): string {
   const v = process.env[name]
   if (!v) throw new Error(`Missing required env var: ${name}`)
@@ -273,7 +276,7 @@ export function resolveStandaloneConfig(): StandaloneConfig {
   const cfg = resolveCfgHostedConfig()
 
   // Resolved once — the consent store defaults to a path inside it.
-  const outputDir = optionalEnv('OUTPUT_DIR', '/data/recordings')
+  const outputDir = optionalEnv('OUTPUT_DIR', DEFAULT_OUTPUT_DIR)
 
   return {
     discordToken: requireEnv('DISRECORD_DISCORD_TOKEN'),

@@ -16,14 +16,10 @@
  */
 
 import { logger } from '@/logger.js'
-
-function controlBase(): { url: string; token?: string } {
-  const port = process.env.CONTROL_PORT ?? '8080'
-  return { url: `http://127.0.0.1:${port}`, token: process.env.CONTROL_TOKEN || undefined }
-}
+import { controlTarget, startRequest } from '@/config/cli.js'
 
 async function controlFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const { url, token } = controlBase()
+  const { url, token } = controlTarget()
   const headers = new Headers(init.headers)
   // Only declare a JSON body when one is actually sent. Fastify rejects a
   // request that advertises `application/json` and then sends nothing, which
@@ -50,8 +46,7 @@ async function cmdStatus(id?: string): Promise<void> {
 }
 
 async function cmdStart(): Promise<void> {
-  const guildId = process.env.START_GUILD_ID
-  const voiceChannelId = process.env.START_VOICE_CHANNEL_ID
+  const { guildId, voiceChannelId, textChannelId } = startRequest()
   if (!guildId || !voiceChannelId) {
     logger.error('start requires START_GUILD_ID and START_VOICE_CHANNEL_ID env vars')
     process.exitCode = 2
@@ -62,7 +57,7 @@ async function cmdStart(): Promise<void> {
     body: JSON.stringify({
       guildId,
       voiceChannelId,
-      textChannelId: process.env.START_TEXT_CHANNEL_ID,
+      textChannelId,
     }),
   })
   if (!res.ok) {
