@@ -11,8 +11,8 @@
  *   - every voice member is added; one failed add does not fail the others
  */
 import { ChannelType } from 'discord.js'
-import { createRecordingThread } from '../../../src/discord/thread-poster.js'
-import type { DiscordRest } from '../../../src/discord/discord-rest.js'
+import { createRecordingThread } from '@/discord/thread-poster.js'
+import type { DiscordRest } from '@/discord/discord-rest.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 

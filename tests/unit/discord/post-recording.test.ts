@@ -12,8 +12,8 @@
 // Force the split path to fail deterministically — the real splitter
 // shells out to ffmpeg, which a unit test must not depend on. Everything
 // else (constants, pause finders, planner) stays real via requireActual.
-jest.mock('../../../src/recording/audio-splitter.js', () => ({
-  ...jest.requireActual('../../../src/recording/audio-splitter.js'),
+jest.mock('@/recording/audio-splitter.js', () => ({
+  ...jest.requireActual('@/recording/audio-splitter.js'),
   splitMp3AtBreakpoints: jest.fn(async () => {
     throw new Error('split failed (test)')
   }),
@@ -22,10 +22,10 @@ jest.mock('../../../src/recording/audio-splitter.js', () => ({
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { postRecording } from '../../../src/discord/thread-poster.js'
-import { DISCORD_MAX_PART_BYTES } from '../../../src/recording/audio-splitter.js'
-import type { PostProcessResult } from '../../../src/recording/post-process.js'
-import type { CaptionEntry } from '../../../src/recording/caption-types.js'
+import { postRecording } from '@/discord/thread-poster.js'
+import { DISCORD_MAX_PART_BYTES } from '@/recording/audio-splitter.js'
+import type { PostProcessResult } from '@/recording/post-process.js'
+import type { CaptionEntry } from '@/recording/caption-types.js'
 
 const silentLogger = {
   info: jest.fn(),

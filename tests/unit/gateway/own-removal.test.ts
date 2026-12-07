@@ -1,4 +1,4 @@
-import { classifyOwnRemoval } from '../../../src/gateway/voice-capture.js'
+import { classifyOwnRemoval } from '@/gateway/voice-capture.js'
 
 const BOT = 'bot-123'
 const OURS = 'chan-ours'

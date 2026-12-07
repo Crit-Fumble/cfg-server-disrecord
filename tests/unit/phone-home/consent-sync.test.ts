@@ -2,8 +2,8 @@
  * ConsentSync — seeds the consent manager from a session policy and applies
  * pushed updates. Idempotency is delegated to ConsentManager.apply*.
  */
-import { ConsentSync } from '../../../src/phone-home/consent-sync.js'
-import { logger } from '../../../src/logger.js'
+import { ConsentSync } from '@/phone-home/consent-sync.js'
+import { logger } from '@/logger.js'
 
 interface FakeConsent {
   applyConsent: jest.Mock

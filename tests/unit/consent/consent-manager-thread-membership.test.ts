@@ -12,8 +12,8 @@
  * lose access to the transcript and mp3 of a session they were recorded in.
  */
 
-import { ConsentManager } from '../../../src/consent/consent-manager.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
+import { ConsentManager } from '@/consent/consent-manager.js'
+import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const TEXT = 'text-222'
 const THREAD = 'thread-333'

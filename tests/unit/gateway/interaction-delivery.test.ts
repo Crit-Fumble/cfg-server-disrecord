@@ -12,7 +12,7 @@
  * gateway.
  */
 
-import { fetchInteractionDelivery, warnIfButtonsCannotFire } from '../../../src/gateway/interaction-delivery.js'
+import { fetchInteractionDelivery, warnIfButtonsCannotFire } from '@/gateway/interaction-delivery.js'
 
 function makeLogger() {
   return { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never

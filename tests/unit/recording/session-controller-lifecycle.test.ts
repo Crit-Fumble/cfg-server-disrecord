@@ -27,8 +27,8 @@ let voiceParams: {
   onExplicitDisconnect?: (reason: string) => void
 } | null = null
 
-jest.mock('../../../src/gateway/voice-capture.js', () => {
-  const actual = jest.requireActual('../../../src/gateway/voice-capture.js')
+jest.mock('@/gateway/voice-capture.js', () => {
+  const actual = jest.requireActual('@/gateway/voice-capture.js')
   return {
     ...actual,
     VoiceCapture: jest.fn().mockImplementation((params: typeof voiceParams) => {
@@ -42,7 +42,7 @@ jest.mock('../../../src/gateway/voice-capture.js', () => {
   }
 })
 
-jest.mock('../../../src/recording/pcm-capture.js', () => ({
+jest.mock('@/recording/pcm-capture.js', () => ({
   PcmCapture: jest.fn().mockImplementation(() => ({
     onSessionStop: jest.fn(async () => undefined),
     getResult: jest.fn(() => ({ speakerFiles: new Map() })),
@@ -53,7 +53,7 @@ jest.mock('../../../src/recording/pcm-capture.js', () => ({
   })),
 }))
 
-jest.mock('../../../src/recording/recording-session.js', () => ({
+jest.mock('@/recording/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation(() => ({
     addConsentedUser: jest.fn(),
     addDeclinedUser: jest.fn(),
@@ -62,18 +62,18 @@ jest.mock('../../../src/recording/recording-session.js', () => ({
   })),
 }))
 
-jest.mock('../../../src/deepgram/index.js', () => ({
+jest.mock('@/deepgram/index.js', () => ({
   buildDeepgramTokenProvider: jest.fn(() => null),
 }))
 
-jest.mock('../../../src/discord/speaker-webhook.js', () => ({
+jest.mock('@/discord/speaker-webhook.js', () => ({
   SpeakerWebhookManager: jest.fn().mockImplementation(() => ({
     init: jest.fn(async () => undefined),
     cleanup: jest.fn(async () => undefined),
   })),
 }))
 
-jest.mock('../../../src/discord/thread-poster.js', () => ({
+jest.mock('@/discord/thread-poster.js', () => ({
   createRecordingThread: jest.fn(async () => 'thread-123'),
   postRecording: jest.fn(async () => true),
   postChunk: jest.fn(async () => null),
@@ -82,18 +82,18 @@ jest.mock('../../../src/discord/thread-poster.js', () => ({
 
 // Nothing was captured, so there is nothing to mix — keeps the stop pipeline
 // on the "no output" branch and out of ffmpeg.
-jest.mock('../../../src/recording/post-process.js', () => ({
+jest.mock('@/recording/post-process.js', () => ({
   processRecording: jest.fn(async () => null),
 }))
 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
-import { testSettingsStore } from '../../_lib/settings.js'
-import { SessionController, type SessionControllerParams, type StopReason } from '../../../src/recording/session-controller.js'
-import { processRecording } from '../../../src/recording/post-process.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
+import { SessionController, type SessionControllerParams, type StopReason } from '@/recording/session-controller.js'
+import { processRecording } from '@/recording/post-process.js'
+import type { CfgHostedConfig } from '@/config.js'
+import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const processRecordingMock = processRecording as unknown as jest.Mock
 

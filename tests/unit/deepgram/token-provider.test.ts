@@ -2,9 +2,9 @@
  * Unit tests for buildDeepgramTokenProvider — the platform/byok/disabled fork
  * that resolves a Deepgram websocket credential.
  */
-import { buildDeepgramTokenProvider } from '../../../src/deepgram/token-provider.js'
-import type { CoreServerClient } from '../../../src/phone-home/core-client.js'
-import { logger } from '../../../src/logger.js'
+import { buildDeepgramTokenProvider } from '@/deepgram/token-provider.js'
+import type { CoreServerClient } from '@/phone-home/core-client.js'
+import { logger } from '@/logger.js'
 
 /** A CoreServerClient stub — only fetchDeepgramToken is exercised here. */
 function fakeCore(token: Awaited<ReturnType<CoreServerClient['fetchDeepgramToken']>>): CoreServerClient {

@@ -5,7 +5,7 @@ import {
   createSilencePadState,
   padSilenceAndAppend,
   PCM_BYTES_PER_MS,
-} from '../../../src/recording/pcm-silence-pad.js'
+} from '@/recording/pcm-silence-pad.js'
 
 describe('padSilenceAndAppend', () => {
   it('returns the first frame unchanged (no leading silence)', () => {

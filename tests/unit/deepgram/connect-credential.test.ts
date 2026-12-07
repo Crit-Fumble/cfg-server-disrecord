@@ -11,7 +11,7 @@
  * provider that returns null aborts the connection.
  */
 
-import { DeepgramStreamingClient } from '@/deepgram/client'
+import { DeepgramStreamingClient } from '@/deepgram/client.js'
 
 let mockWsInstance: any
 let capturedWsOptions: any

@@ -4,8 +4,8 @@
  * what someone said.
  */
 import pino from 'pino'
-import { scrubbedErrSerializer, scrubWebhookTokens } from '../../src/log-scrub.js'
-import { logger } from '../../src/logger.js'
+import { scrubbedErrSerializer, scrubWebhookTokens } from '@/log-scrub.js'
+import { logger } from '@/logger.js'
 
 // Built at runtime so the source never holds a credential-shaped URL for gitleaks to flag.
 const TOKEN = ['uYyzOY', 'x7T65MLDtn', 'ab'.repeat(26)].join('-')

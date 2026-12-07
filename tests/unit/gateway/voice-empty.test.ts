@@ -1,4 +1,4 @@
-import { VoiceEmptyTracker } from '../../../src/gateway/voice-empty.js'
+import { VoiceEmptyTracker } from '@/gateway/voice-empty.js'
 
 const SEC = 1_000
 

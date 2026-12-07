@@ -1,4 +1,4 @@
-import { humanMemberIds } from '../../../src/gateway/voice-capture.js'
+import { humanMemberIds } from '@/gateway/voice-capture.js'
 
 const human = (id: string): [string, { user?: { bot?: boolean } }] => [id, { user: { bot: false } }]
 const bot = (id: string): [string, { user?: { bot?: boolean } }] => [id, { user: { bot: true } }]

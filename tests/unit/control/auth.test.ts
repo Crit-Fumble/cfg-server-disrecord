@@ -3,8 +3,8 @@
  * (CFG-hosted) modes.
  */
 import { SignJWT } from 'jose'
-import { createControlAuthenticator, DISRECORD_WORKER_SCOPE } from '../../../src/control/auth.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
+import { createControlAuthenticator, DISRECORD_WORKER_SCOPE } from '@/control/auth.js'
+import type { CfgHostedConfig } from '@/config.js'
 
 /** Mint a JWT shaped like core-server's `worker-token.ts` output. */
 async function mintToken(opts: {

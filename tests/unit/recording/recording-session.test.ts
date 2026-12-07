@@ -12,7 +12,7 @@
  *   - onTranscriptFinal callback receives both consented + redacted events
  */
 
-import { RecordingSession, type TranscriptFinalEvent } from '../../../src/recording/recording-session.js'
+import { RecordingSession, type TranscriptFinalEvent } from '@/recording/recording-session.js'
 
 // Mock the Deepgram factory — capture the events sink so tests can drive it.
 const mockStreamSend = jest.fn()
@@ -55,11 +55,11 @@ function makeFakeStream(): FakeStream {
   return fake
 }
 
-jest.mock('../../../src/deepgram/index.js', () => ({
+jest.mock('@/deepgram/index.js', () => ({
   createDeepgramStream: jest.fn(() => makeFakeStream()),
 }))
 
-import { createDeepgramStream } from '../../../src/deepgram/index.js'
+import { createDeepgramStream } from '@/deepgram/index.js'
 
 beforeEach(() => {
   fakeStreamRegistry.length = 0

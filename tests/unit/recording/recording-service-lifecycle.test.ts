@@ -19,7 +19,7 @@ type CapturedController = {
 }
 const controllers: CapturedController[] = []
 
-jest.mock('../../../src/recording/session-controller.js', () => ({
+jest.mock('@/recording/session-controller.js', () => ({
   SessionController: jest.fn().mockImplementation((params: Record<string, unknown>) => {
     const c: CapturedController & Record<string, unknown> = {
       params,
@@ -41,9 +41,9 @@ import {
   GuildConflictError,
   SessionNotFoundError,
   parseScheduledEndAt,
-} from '../../../src/recording/recording-service.js'
+} from '@/recording/recording-service.js'
 import { DiscordAPIError, HTTPError } from 'discord.js'
-import { testSettingsStore } from '../../_lib/settings.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 
 const silentLogger = {
   info: jest.fn(),

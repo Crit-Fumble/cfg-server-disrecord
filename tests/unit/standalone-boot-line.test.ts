@@ -9,22 +9,22 @@
  */
 
 const mockInfo = jest.fn()
-jest.mock('../../src/logger.js', () => {
+jest.mock('@/logger.js', () => {
   const log = { info: (...args: unknown[]) => mockInfo(...args), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), child: () => log }
   return { logger: log }
 })
 
 // The boot line is the first thing startStandalone does; failing the gateway
 // login right after it ends the boot before anything reaches the network.
-jest.mock('../../src/gateway/discord-gateway.js', () => ({
+jest.mock('@/gateway/discord-gateway.js', () => ({
   startGateway: jest.fn(async () => {
     throw new Error('stopped after the boot line')
   }),
   stopGateway: jest.fn(),
 }))
 
-import { resolveStandaloneConfig } from '../../src/config.js'
-import { startStandalone } from '../../src/standalone.js'
+import { resolveStandaloneConfig } from '@/config.js'
+import { startStandalone } from '@/standalone.js'
 
 const ORIG = process.env
 const BOOT_LINE = 'starting cfg-server-disrecord in serve mode'

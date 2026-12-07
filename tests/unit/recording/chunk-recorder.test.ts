@@ -8,7 +8,7 @@
  * checked by hand on Discord after a release (docs/releasing.md, step 5).
  */
 
-import { planWindowReads, evenFloor, type FileSpan } from '../../../src/recording/chunk-recorder.js'
+import { planWindowReads, evenFloor, type FileSpan } from '@/recording/chunk-recorder.js'
 
 describe('evenFloor', () => {
   it('rounds down to an even byte boundary (s16le sample = 2 bytes)', () => {
@@ -95,9 +95,9 @@ describe('planWindowReads', () => {
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
-import { ChunkRecorder } from '../../../src/recording/chunk-recorder.js'
+import { ChunkRecorder } from '@/recording/chunk-recorder.js'
 
-jest.mock('../../../src/recording/ffmpeg.js', () => ({
+jest.mock('@/recording/ffmpeg.js', () => ({
   buildFfmpegArgs: jest.fn((_files: unknown, outPath: string) => [outPath]),
   runFfmpeg: jest.fn(async (args: string[]) => {
     await (await import('node:fs/promises')).writeFile(args[0], Buffer.alloc(64))

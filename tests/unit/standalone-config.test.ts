@@ -1,7 +1,7 @@
 /**
  * Standalone (serve mode) config resolution.
  */
-import { resolveStandaloneConfig } from '../../src/config.js'
+import { resolveStandaloneConfig } from '@/config.js'
 
 const BASE_ENV = {
   DISRECORD_DISCORD_TOKEN: 'bot-token',

@@ -1,4 +1,4 @@
-import { ActiveTimeMeter } from '../../../src/recording/active-time-meter.js'
+import { ActiveTimeMeter } from '@/recording/active-time-meter.js'
 
 const MIN = 60_000
 

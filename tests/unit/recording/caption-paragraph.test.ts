@@ -14,14 +14,14 @@
  * per-utterance, and lives on a separate path (`captions[]` / postTranscript).
  */
 
-jest.mock('../../../src/gateway/voice-capture.js', () => ({
+jest.mock('@/gateway/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({
     join: jest.fn(async () => undefined),
     leave: jest.fn(),
   })),
 }))
 
-jest.mock('../../../src/recording/pcm-capture.js', () => ({
+jest.mock('@/recording/pcm-capture.js', () => ({
   PcmCapture: jest.fn().mockImplementation(() => ({
     onSessionStop: jest.fn(async () => undefined),
     getResult: jest.fn(() => null),
@@ -30,7 +30,7 @@ jest.mock('../../../src/recording/pcm-capture.js', () => ({
   })),
 }))
 
-jest.mock('../../../src/recording/recording-session.js', () => ({
+jest.mock('@/recording/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation(() => ({
     addConsentedUser: jest.fn(),
     addDeclinedUser: jest.fn(),
@@ -39,31 +39,31 @@ jest.mock('../../../src/recording/recording-session.js', () => ({
   })),
 }))
 
-jest.mock('../../../src/deepgram/index.js', () => ({
+jest.mock('@/deepgram/index.js', () => ({
   buildDeepgramTokenProvider: jest.fn(() => null),
 }))
 
-jest.mock('../../../src/discord/speaker-webhook.js', () => ({
+jest.mock('@/discord/speaker-webhook.js', () => ({
   SpeakerWebhookManager: jest.fn().mockImplementation(() => ({
     init: jest.fn(async () => undefined),
     cleanup: jest.fn(async () => undefined),
   })),
 }))
 
-jest.mock('../../../src/discord/thread-poster.js', () => ({
+jest.mock('@/discord/thread-poster.js', () => ({
   createRecordingThread: jest.fn(async () => 'thread-123'),
   postRecording: jest.fn(async () => undefined),
   tempDirOf: jest.fn(() => '/tmp'),
 }))
 
 import { tmpdir } from 'node:os'
-import { testSettingsStore } from '../../_lib/settings.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import {
   SessionController,
   type SessionControllerParams,
-} from '../../../src/recording/session-controller.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
+} from '@/recording/session-controller.js'
+import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const silentLogger = {
   info: jest.fn(),

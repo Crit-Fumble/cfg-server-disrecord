@@ -7,12 +7,12 @@
  * open recording surface.
  */
 import type { FastifyInstance } from 'fastify'
-import { startControlServer } from '../../../src/control/server.js'
-import { assertOpenSurfaceBindIsSafe } from '../../../src/control/dashboard.js'
-import { createControlAuthenticator } from '../../../src/control/auth.js'
-import type { RecordingService } from '../../../src/recording/recording-service.js'
-import { logger } from '../../../src/logger.js'
-import { testSettingsStore } from '../../_lib/settings.js'
+import { startControlServer } from '@/control/server.js'
+import { assertOpenSurfaceBindIsSafe } from '@/control/dashboard.js'
+import { createControlAuthenticator } from '@/control/auth.js'
+import type { RecordingService } from '@/recording/recording-service.js'
+import { logger } from '@/logger.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 
 const GUILDS = [
   {

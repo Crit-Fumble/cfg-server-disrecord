@@ -10,7 +10,7 @@
  * Prevents zombie timers that leak memory in long-running sessions (#236).
  */
 
-import { DeepgramStreamingClient } from '@/deepgram/client'
+import { DeepgramStreamingClient } from '@/deepgram/client.js'
 
 // ---------------------------------------------------------------------------
 // Mock `ws` — replace WebSocket with an EventEmitter that simulates

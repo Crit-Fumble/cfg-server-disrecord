@@ -9,13 +9,13 @@
  *   - any other Discord failure, and any refusal by the relay, is a DiscordRestError
  */
 import { ChannelType, DiscordAPIError } from 'discord.js'
-import { CoreServerClient, DiscordRelayError } from '../../../src/phone-home/core-client.js'
+import { CoreServerClient, DiscordRelayError } from '@/phone-home/core-client.js'
 import {
   createDiscordRest,
   DirectDiscordRest,
   DiscordRestError,
   RelayDiscordRest,
-} from '../../../src/discord/discord-rest.js'
+} from '@/discord/discord-rest.js'
 
 function relayOf(relayDiscord: jest.Mock) {
   return new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)

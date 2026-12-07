@@ -3,8 +3,8 @@
  * hosted (webhooks.list, webhook.create, webhook.delete, webhook.execute, webhook.message.edit) and through discord.js
  * when self-hosted. A send goes out under the speaker's name and avatar, into the recording thread.
  */
-import { CoreServerClient } from '../../../src/phone-home/core-client.js'
-import { DirectDiscordRest, DiscordRestError, RelayDiscordRest } from '../../../src/discord/discord-rest.js'
+import { CoreServerClient } from '@/phone-home/core-client.js'
+import { DirectDiscordRest, DiscordRestError, RelayDiscordRest } from '@/discord/discord-rest.js'
 
 function relayOf(relayDiscord: jest.Mock) {
   return new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)

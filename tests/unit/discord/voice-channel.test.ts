@@ -7,7 +7,7 @@
  */
 
 import { ChannelType, Client, VoiceChannel } from 'discord.js'
-import { isVoiceChannelType } from '../../../src/discord/voice-channel.js'
+import { isVoiceChannelType } from '@/discord/voice-channel.js'
 
 describe('isVoiceChannelType', () => {
   it('a voice channel with no bitrate is a voice channel', () => {

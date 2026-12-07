@@ -7,14 +7,17 @@
     "noEmit": true,
     // tests/ sits outside the emit rootDir; nothing is emitted here, so widen it
     "rootDir": ".",
-    // Tests import `@/deepgram/client` extensionless, which NodeNext rejects —
-    // but tests never run under Node's ESM resolver. jest resolves them through
+    // Tests never run under Node's ESM resolver: jest resolves them through
     // moduleNameMapper with @swc/jest, which is bundler-shaped, so this states
-    // how they are ACTUALLY resolved instead of forcing `.js` suffixes onto every
-    // suite to satisfy a resolver that never sees them. src keeps NodeNext.
+    // how they are ACTUALLY resolved. src keeps NodeNext.
     "moduleResolution": "bundler",
     "module": "ESNext",
-    "types": ["jest", "node"]
+    "types": ["jest", "node"],
+    // jest.config.cjs maps the same aliases; @tests/ names a shared test helper.
+    "paths": {
+      "@/*": ["./src/*"],
+      "@tests/*": ["./tests/*"]
+    }
   },
   // The base `exclude` lists tests, and exclude beats include — without this
   // override the project would silently check nothing at all.

@@ -11,7 +11,7 @@ import {
   measureScratchUsage,
   logScratchUsage,
   logScratchUsageBeforeMix,
-} from '../../../src/recording/scratch-telemetry.js'
+} from '@/recording/scratch-telemetry.js'
 
 function fakeLogger() {
   return { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }

@@ -15,7 +15,7 @@ import {
   CHANNEL_SETTINGS_KEYS,
   effectiveSettings,
   parseSettingsFile,
-} from '../../../src/settings/settings-store.js'
+} from '@/settings/settings-store.js'
 
 const raw = readFileSync(join(__dirname, 'fixtures', 'settings-contract.worlds.json'), 'utf8')
 

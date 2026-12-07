@@ -1,8 +1,8 @@
 /**
  * SessionRegistry — one-recording-per-guild lock.
  */
-import { SessionRegistry, GuildConflictError } from '../../../src/recording/session-registry.js'
-import type { SessionController } from '../../../src/recording/session-controller.js'
+import { SessionRegistry, GuildConflictError } from '@/recording/session-registry.js'
+import type { SessionController } from '@/recording/session-controller.js'
 
 /** Minimal stand-in — the registry only touches recordingId + guildId. */
 function fakeController(recordingId: string, guildId: string): SessionController {

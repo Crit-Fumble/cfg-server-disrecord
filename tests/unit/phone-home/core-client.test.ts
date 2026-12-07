@@ -4,9 +4,9 @@
  * The load-bearing property: with `undefined` config (no CORE_SERVER_URL)
  * every method is a clean no-op and NEVER touches `fetch`.
  */
-import { CoreServerClient } from '../../../src/phone-home/core-client.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
-import { logger } from '../../../src/logger.js'
+import { CoreServerClient } from '@/phone-home/core-client.js'
+import type { CfgHostedConfig } from '@/config.js'
+import { logger } from '@/logger.js'
 
 const HOSTED: CfgHostedConfig = {
   coreServerUrl: 'http://core:3001',

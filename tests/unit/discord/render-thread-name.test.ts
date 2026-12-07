@@ -5,7 +5,7 @@
  * keep.
  */
 
-import { renderThreadName } from '../../../src/discord/thread-poster.js'
+import { renderThreadName } from '@/discord/thread-poster.js'
 
 const VALUES = { voiceChannel: 'Table 1', date: 'Aug 9, 2026', kind: 'Transcription' }
 

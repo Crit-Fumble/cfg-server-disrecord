@@ -5,13 +5,13 @@
  * started on an ephemeral port and closed after each test.
  */
 import type { FastifyInstance } from 'fastify'
-import { CONTROL_REQUESTS_PER_MINUTE, startControlServer } from '../../../src/control/server.js'
-import { createControlAuthenticator } from '../../../src/control/auth.js'
-import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '../../../src/recording/recording-service.js'
-import type { RecordingService } from '../../../src/recording/recording-service.js'
-import { VoiceJoinError } from '../../../src/gateway/voice-capture.js'
-import { logger } from '../../../src/logger.js'
-import { testSettingsStore } from '../../_lib/settings.js'
+import { CONTROL_REQUESTS_PER_MINUTE, startControlServer } from '@/control/server.js'
+import { createControlAuthenticator } from '@/control/auth.js'
+import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/recording/recording-service.js'
+import type { RecordingService } from '@/recording/recording-service.js'
+import { VoiceJoinError } from '@/gateway/voice-capture.js'
+import { logger } from '@/logger.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 
 /** Minimal RecordingService stand-in. */
 function fakeService(overrides: Partial<RecordingService> = {}): RecordingService {

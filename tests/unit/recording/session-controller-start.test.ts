@@ -34,14 +34,14 @@ const callOrder: string[] = []
 const mockVoiceJoin = jest.fn(async () => {
   callOrder.push('voice.join')
 })
-jest.mock('../../../src/gateway/voice-capture.js', () => ({
+jest.mock('@/gateway/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({
     join: mockVoiceJoin,
     leave: jest.fn(),
   })),
 }))
 
-jest.mock('../../../src/recording/pcm-capture.js', () => ({
+jest.mock('@/recording/pcm-capture.js', () => ({
   PcmCapture: jest.fn().mockImplementation(() => ({
     onSessionStop: jest.fn(async () => undefined),
     getResult: jest.fn(() => null),
@@ -50,7 +50,7 @@ jest.mock('../../../src/recording/pcm-capture.js', () => ({
   })),
 }))
 
-jest.mock('../../../src/recording/recording-session.js', () => ({
+jest.mock('@/recording/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation(() => ({
     addConsentedUser: jest.fn(),
     addDeclinedUser: jest.fn(),
@@ -59,11 +59,11 @@ jest.mock('../../../src/recording/recording-session.js', () => ({
   })),
 }))
 
-jest.mock('../../../src/deepgram/index.js', () => ({
+jest.mock('@/deepgram/index.js', () => ({
   buildDeepgramTokenProvider: jest.fn(() => null),
 }))
 
-jest.mock('../../../src/discord/speaker-webhook.js', () => ({
+jest.mock('@/discord/speaker-webhook.js', () => ({
   SpeakerWebhookManager: jest.fn().mockImplementation(() => ({
     init: jest.fn(async () => undefined),
     cleanup: jest.fn(async () => undefined),
@@ -79,21 +79,21 @@ const mockCreateThread = jest.fn(async (..._args: unknown[]) => {
   callOrder.push('createRecordingThread')
   return 'thread-123'
 })
-jest.mock('../../../src/discord/thread-poster.js', () => ({
+jest.mock('@/discord/thread-poster.js', () => ({
   createRecordingThread: (...args: unknown[]) => mockCreateThread(...args),
   postRecording: jest.fn(async () => undefined),
   tempDirOf: jest.fn(() => '/tmp'),
 }))
 
 import { tmpdir } from 'node:os'
-import { testSettingsStore } from '../../_lib/settings.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
-import { SessionController, type SessionControllerParams } from '../../../src/recording/session-controller.js'
-import { ConsentManager } from '../../../src/consent/consent-manager.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
-import type { CoreServerClient } from '../../../src/phone-home/core-client.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
+import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
+import { ConsentManager } from '@/consent/consent-manager.js'
+import { DirectDiscordRest } from '@/discord/discord-rest.js'
+import type { CoreServerClient } from '@/phone-home/core-client.js'
+import type { CfgHostedConfig } from '@/config.js'
 
 const silentLogger = {
   info: jest.fn(),

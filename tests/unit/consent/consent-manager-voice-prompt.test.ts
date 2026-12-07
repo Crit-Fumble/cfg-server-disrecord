@@ -9,8 +9,8 @@
  * single-prompt workflow unchanged.
  */
 
-import { ConsentManager } from '../../../src/consent/consent-manager.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
+import { ConsentManager } from '@/consent/consent-manager.js'
+import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const VOICE = 'voice-111'
 const TEXT = 'text-222'

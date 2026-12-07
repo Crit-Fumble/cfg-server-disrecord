@@ -9,12 +9,12 @@
  */
 import type { AddressInfo } from 'node:net'
 import type { FastifyInstance } from 'fastify'
-import { startControlServer } from '../../src/control/server.js'
-import { createControlAuthenticator } from '../../src/control/auth.js'
-import type { RecordingService } from '../../src/recording/recording-service.js'
-import { logger } from '../../src/logger.js'
-import { runCli } from '../../src/cli.js'
-import { testSettingsStore } from '../_lib/settings.js'
+import { startControlServer } from '@/control/server.js'
+import { createControlAuthenticator } from '@/control/auth.js'
+import type { RecordingService } from '@/recording/recording-service.js'
+import { logger } from '@/logger.js'
+import { runCli } from '@/cli.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 
 function fakeService(overrides: Partial<RecordingService> = {}): RecordingService {
   const base = {

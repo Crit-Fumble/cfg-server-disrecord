@@ -7,10 +7,10 @@
  */
 
 import { Routes } from 'discord.js'
-import { resolveStandaloneConfig } from '../../../src/config.js'
-import { DEFAULT_DISCORD_API_BASE, DEFAULT_DISCORD_WEB_BASE, messageLink } from '../../../src/discord/endpoints.js'
-import { pinGatewayUrl } from '../../../src/gateway/discord-gateway.js'
-import { fetchInteractionDelivery } from '../../../src/gateway/interaction-delivery.js'
+import { resolveStandaloneConfig } from '@/config.js'
+import { DEFAULT_DISCORD_API_BASE, DEFAULT_DISCORD_WEB_BASE, messageLink } from '@/discord/endpoints.js'
+import { pinGatewayUrl } from '@/gateway/discord-gateway.js'
+import { fetchInteractionDelivery } from '@/gateway/interaction-delivery.js'
 
 const ORIG = process.env
 const realFetch = global.fetch

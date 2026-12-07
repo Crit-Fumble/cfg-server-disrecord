@@ -3,8 +3,8 @@
  * each final caption is a call: a limited call waits and is sent once more, and the same channel, member or user is not
  * asked for on every caption.
  */
-import { DiscordRelayError, type CoreServerClient } from '../../../src/phone-home/core-client.js'
-import { RelayDiscordRest } from '../../../src/discord/discord-rest.js'
+import { DiscordRelayError, type CoreServerClient } from '@/phone-home/core-client.js'
+import { RelayDiscordRest } from '@/discord/discord-rest.js'
 
 const relayOf = (relayDiscord: jest.Mock) => new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)
 const limitedBy = (seconds: number | null) => () => Promise.reject(new DiscordRelayError('rate_limited', 429, seconds))

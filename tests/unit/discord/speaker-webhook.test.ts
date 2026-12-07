@@ -3,8 +3,8 @@
  * reached through DiscordRest so a hosted recording's calls go through the relay. A channel that cannot hold webhooks
  * (not a text channel, no permission, at the cap) answers null and the caller posts as the bot.
  */
-import { DiscordRestError, type DiscordRest, type WebhookRef } from '../../../src/discord/discord-rest.js'
-import { SpeakerWebhookManager } from '../../../src/discord/speaker-webhook.js'
+import { DiscordRestError, type DiscordRest, type WebhookRef } from '@/discord/discord-rest.js'
+import { SpeakerWebhookManager } from '@/discord/speaker-webhook.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 const mine = (speaker: string): WebhookRef => ({ id: `w-${speaker}`, name: `cfg-resesh-rec-rec-1-${speaker}`, token: `t-${speaker}` })

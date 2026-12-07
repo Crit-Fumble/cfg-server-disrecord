@@ -1,4 +1,4 @@
-import { recoverVoiceConnection, type VoiceReconnectDeps } from '../../../src/gateway/voice-reconnect.js'
+import { recoverVoiceConnection, type VoiceReconnectDeps } from '@/gateway/voice-reconnect.js'
 
 const silentLogger = {
   info: () => {},

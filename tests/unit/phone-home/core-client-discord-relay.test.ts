@@ -9,9 +9,9 @@
  *     its status, and Retry-After on a 429
  *   - an unreachable core-server throws too; a self-host client never calls fetch
  */
-import { CoreServerClient, DiscordRelayError } from '../../../src/phone-home/core-client.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
-import { logger } from '../../../src/logger.js'
+import { CoreServerClient, DiscordRelayError } from '@/phone-home/core-client.js'
+import type { CfgHostedConfig } from '@/config.js'
+import { logger } from '@/logger.js'
 
 const HOSTED: CfgHostedConfig = {
   coreServerUrl: 'http://core:3001/',

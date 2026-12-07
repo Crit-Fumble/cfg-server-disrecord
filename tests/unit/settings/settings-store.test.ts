@@ -26,7 +26,7 @@ import {
   SettingsWriteError,
   CHANNEL_SETTINGS_KEYS,
   type GuildWorld,
-} from '../../../src/settings/settings-store.js'
+} from '@/settings/settings-store.js'
 
 const GUILD = '100000000000000001'
 const CHANNEL = '200000000000000002'

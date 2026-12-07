@@ -8,9 +8,9 @@
  * that neither may corrupt the transcript the VTT is built from.
  */
 
-import { CaptionAccumulator, DEFAULT_MAX_CAPTIONS } from '../../../src/recording/caption-accumulator.js'
-import { generateVtt } from '../../../src/recording/vtt-generator.js'
-import type { Logger } from '../../../src/logger.js'
+import { CaptionAccumulator, DEFAULT_MAX_CAPTIONS } from '@/recording/caption-accumulator.js'
+import { generateVtt } from '@/recording/vtt-generator.js'
+import type { Logger } from '@/logger.js'
 
 function stubLogger(): Logger & { warnings: unknown[][] } {
   const warnings: unknown[][] = []

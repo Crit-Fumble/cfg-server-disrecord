@@ -5,12 +5,12 @@
  *   POST /v1/recordings forwards scheduledEndAt + discordEventId to the service
  */
 import type { FastifyInstance } from 'fastify'
-import { startControlServer } from '../../../src/control/server.js'
-import { createControlAuthenticator } from '../../../src/control/auth.js'
-import { SessionNotFoundError } from '../../../src/recording/recording-service.js'
-import type { RecordingService } from '../../../src/recording/recording-service.js'
-import { logger } from '../../../src/logger.js'
-import { testSettingsStore } from '../../_lib/settings.js'
+import { startControlServer } from '@/control/server.js'
+import { createControlAuthenticator } from '@/control/auth.js'
+import { SessionNotFoundError } from '@/recording/recording-service.js'
+import type { RecordingService } from '@/recording/recording-service.js'
+import { logger } from '@/logger.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
 
 function fakeService(overrides: Partial<RecordingService> = {}): RecordingService {
   const base = {

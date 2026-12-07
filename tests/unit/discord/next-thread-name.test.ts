@@ -1,4 +1,4 @@
-import { nextThreadName } from '../../../src/discord/thread-poster.js'
+import { nextThreadName } from '@/discord/thread-poster.js'
 
 const BASE = 'Event Staging - Aug 7, 2026 - Transcription'
 

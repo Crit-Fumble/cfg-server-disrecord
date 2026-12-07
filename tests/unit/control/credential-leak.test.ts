@@ -27,10 +27,10 @@ import type { FastifyInstance } from 'fastify'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startControlServer } from '../../../src/control/server.js'
-import { createControlAuthenticator } from '../../../src/control/auth.js'
-import { testSettingsStore } from '../../_lib/settings.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
+import { startControlServer } from '@/control/server.js'
+import { createControlAuthenticator } from '@/control/auth.js'
+import { testSettingsStore } from '@tests/helpers/settings.js'
+import type { CfgHostedConfig } from '@/config.js'
 
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
 

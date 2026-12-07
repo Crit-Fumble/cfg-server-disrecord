@@ -14,11 +14,11 @@
  */
 
 const mockVoiceJoin = jest.fn(async () => undefined)
-jest.mock('../../../src/gateway/voice-capture.js', () => ({
+jest.mock('@/gateway/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({ join: mockVoiceJoin, leave: jest.fn() })),
 }))
 
-jest.mock('../../../src/recording/pcm-capture.js', () => ({
+jest.mock('@/recording/pcm-capture.js', () => ({
   PcmCapture: jest.fn().mockImplementation(() => ({
     onSessionStop: jest.fn(async () => undefined),
     getResult: jest.fn(() => null),
@@ -29,16 +29,16 @@ jest.mock('../../../src/recording/pcm-capture.js', () => ({
 
 /** Captured so the test can read the keywords the session was built with. */
 const mockRecordingSession = jest.fn()
-jest.mock('../../../src/recording/recording-session.js', () => ({
+jest.mock('@/recording/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation((args: unknown) => {
     mockRecordingSession(args)
     return { addConsentedUser: jest.fn(), addDeclinedUser: jest.fn(), stop: jest.fn(async () => undefined), setPaused: jest.fn() }
   }),
 }))
 
-jest.mock('../../../src/deepgram/index.js', () => ({ buildDeepgramTokenProvider: jest.fn(() => null) }))
+jest.mock('@/deepgram/index.js', () => ({ buildDeepgramTokenProvider: jest.fn(() => null) }))
 
-jest.mock('../../../src/discord/speaker-webhook.js', () => ({
+jest.mock('@/discord/speaker-webhook.js', () => ({
   SpeakerWebhookManager: jest.fn().mockImplementation(() => ({
     init: jest.fn(async () => undefined),
     cleanup: jest.fn(async () => undefined),
@@ -46,7 +46,7 @@ jest.mock('../../../src/discord/speaker-webhook.js', () => ({
 }))
 
 const mockCreateThread = jest.fn(async (..._args: unknown[]) => 'thread-123')
-jest.mock('../../../src/discord/thread-poster.js', () => ({
+jest.mock('@/discord/thread-poster.js', () => ({
   createRecordingThread: (...args: unknown[]) => mockCreateThread(...args),
   postRecording: jest.fn(async () => undefined),
   tempDirOf: jest.fn(() => '/tmp'),
@@ -56,10 +56,10 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
-import { SessionController, type SessionControllerParams } from '../../../src/recording/session-controller.js'
-import { FileSettingsStore } from '../../../src/settings/settings-store.js'
-import type { CoreServerClient } from '../../../src/phone-home/core-client.js'
-import { DirectDiscordRest } from '../../../src/discord/discord-rest.js'
+import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
+import { FileSettingsStore } from '@/settings/settings-store.js'
+import type { CoreServerClient } from '@/phone-home/core-client.js'
+import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const GUILD = '100000000000000001'
 const CHANNEL = '200000000000000002'

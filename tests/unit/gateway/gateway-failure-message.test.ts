@@ -8,7 +8,7 @@
  * cannot run without them.
  */
 
-import { startGateway } from '../../../src/gateway/discord-gateway.js'
+import { startGateway } from '@/gateway/discord-gateway.js'
 
 const shardHandlers: Array<(err: Error) => void> = []
 

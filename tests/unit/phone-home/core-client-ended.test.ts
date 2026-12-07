@@ -11,9 +11,9 @@
  *   - a 5xx or a thrown fetch never propagates — the stop pipeline that calls
  *     this must complete whatever core does
  */
-import { CoreServerClient } from '../../../src/phone-home/core-client.js'
-import type { CfgHostedConfig } from '../../../src/config.js'
-import { logger } from '../../../src/logger.js'
+import { CoreServerClient } from '@/phone-home/core-client.js'
+import type { CfgHostedConfig } from '@/config.js'
+import { logger } from '@/logger.js'
 
 const HOSTED: CfgHostedConfig = {
   coreServerUrl: 'http://core:3001/',

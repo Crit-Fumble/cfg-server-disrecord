@@ -21,7 +21,7 @@
  * locally with `DEEPGRAM_REACHABILITY_TEST=1 npm test`.
  */
 
-import { buildDeepgramUrl } from '@/deepgram/client'
+import { buildDeepgramUrl } from '@/deepgram/client.js'
 import { WebSocket } from 'ws'
 import type { IncomingMessage } from 'http'
 

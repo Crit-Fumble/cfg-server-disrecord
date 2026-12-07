@@ -6,7 +6,7 @@
  * container logging in to Discord with a token meant for another server.
  */
 
-import { startGateway } from '../../../src/gateway/discord-gateway.js'
+import { startGateway } from '@/gateway/discord-gateway.js'
 
 const constructed: Array<Record<string, unknown>> = []
 const restGet = jest.fn(async (route: string) => (route === '/gateway/bot' ? { url: 'ws://public.invalid', shards: 1 } : { route }))
