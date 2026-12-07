@@ -14,7 +14,7 @@
  */
 
 const mockVoiceJoin = jest.fn(async () => undefined)
-jest.mock('@/services/voice/voice-capture.js', () => ({
+jest.mock('@/services/voice/voice-capture/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({ join: mockVoiceJoin, leave: jest.fn() })),
 }))
 

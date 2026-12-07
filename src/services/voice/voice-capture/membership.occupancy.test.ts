@@ -1,4 +1,4 @@
-import { humanMemberIds } from '@/services/voice/voice-capture.js'
+import { humanMemberIds } from '@/services/voice/voice-capture/membership.js'
 
 const human = (id: string): [string, { user?: { bot?: boolean } }] => [id, { user: { bot: false } }]
 const bot = (id: string): [string, { user?: { bot?: boolean } }] => [id, { user: { bot: true } }]

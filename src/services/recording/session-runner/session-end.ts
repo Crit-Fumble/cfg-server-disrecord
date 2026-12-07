@@ -32,7 +32,7 @@ import {
   type Client,
   type Interaction,
 } from 'discord.js'
-import { humanMemberIds } from '@/services/voice/voice-capture.js'
+import { humanMemberIds } from '@/services/voice/voice-capture/membership.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
 import type { LifecycleTimings, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'
 import type { DiscordRest } from '@/clients/discord/rest/rest.js'

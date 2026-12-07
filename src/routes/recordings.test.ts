@@ -7,7 +7,7 @@ import { createControlAuthenticator } from '@/plugins/control-auth.js'
 import { GuildConflictError, SessionNotFoundError } from '@/services/recording/session-registry.js'
 import { ChannelOutsideGuildError } from '@/services/discord/session-channels.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
-import { VoiceJoinError } from '@/services/voice/voice-capture.js'
+import { VoiceJoinError } from '@/services/voice/voice-capture/voice-capture.js'
 import { logger } from '@/clients/logger/logger.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 

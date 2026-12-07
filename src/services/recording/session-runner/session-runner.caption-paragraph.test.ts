@@ -14,7 +14,7 @@
  * per-utterance, and lives on a separate path (`captions[]` / postTranscript).
  */
 
-jest.mock('@/services/voice/voice-capture.js', () => ({
+jest.mock('@/services/voice/voice-capture/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({
     join: jest.fn(async () => undefined),
     leave: jest.fn(),

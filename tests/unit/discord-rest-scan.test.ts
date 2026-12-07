@@ -3,7 +3,7 @@
  * Discord through core-server. A new one written straight on discord.js fails here. What may stay direct, file by file:
  *
  *   - clients/discord/rest/direct.ts         the self-hosted implementation itself
- *   - clients/discord/gateway.ts and services/voice/voice-capture.ts: the gateway and the voice connection
+ *   - clients/discord/gateway.ts and services/voice/voice-capture/voice-capture.ts: the gateway and the voice connection
  *   - clients/discord/voice-channel.ts       the voice channel discord.js already holds
  *   - services/discord/thread-poster.ts      the MP3 uploads (owner, 2026-11-27)
  *   - consent-manager.ts and session-end.ts: answers to a button click, which only a self-hosted worker gets
@@ -34,7 +34,7 @@ const ALLOWED: Record<string, RegExp> = {
   'clients/discord/voice-channel.ts': /^channels\.fetch\($/,
   'services/discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,
   'clients/discord/gateway.ts': /./,
-  'services/voice/voice-capture.ts': /./,
+  'services/voice/voice-capture/voice-capture.ts': /./,
   'services/consent/consent-manager.ts': /^interaction\s*\./,
   'services/recording/session-runner/session-end.ts': /^interaction\s*\./,
 }

@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import { VoiceCapture, type VoiceCaptureParams } from '@/services/voice/voice-capture.js'
+import { VoiceCapture, type VoiceCaptureParams } from '@/services/voice/voice-capture/voice-capture.js'
 import { PcmCapture } from '@/services/recording/pcm-capture.js'
 import { RecordingSession, type TranscriptFinalEvent } from '@/services/recording/recording-session.js'
 import { ChunkRecorder } from '@/services/recording/chunk-recorder.js'

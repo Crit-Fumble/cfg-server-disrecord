@@ -17,7 +17,7 @@
  * the controller's deliver→report orchestration.
  */
 
-jest.mock('@/services/voice/voice-capture.js', () => ({
+jest.mock('@/services/voice/voice-capture/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({
     join: jest.fn(async () => undefined),
     leave: jest.fn(),

@@ -1,7 +1,7 @@
 import type { RecordingService, StartRecordingRequest } from '@/services/recording/recording-service.js'
 import { GuildConflictError, SessionNotFoundError } from '@/services/recording/session-registry.js'
 import { ChannelOutsideGuildError, type SessionChannelKind } from '@/services/discord/session-channels.js'
-import { VoiceJoinError } from '@/services/voice/voice-capture.js'
+import { VoiceJoinError } from '@/services/voice/voice-capture/voice-capture.js'
 
 /** What the recording use cases act on. */
 export interface RecordingsDeps {

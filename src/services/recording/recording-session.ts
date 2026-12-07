@@ -8,7 +8,7 @@
  * mid-session decline.
  *
  * The session-level concerns (Discord voice connection, opus → PCM decode,
- * speaker subscribe/unsubscribe) live in services/voice/voice-capture.ts and call this
+ * speaker subscribe/unsubscribe) live in services/voice/voice-capture/voice-capture.ts and call this
  * class's onSpeakerStart/onSpeakerData/onSpeakerEnd methods.
  */
 

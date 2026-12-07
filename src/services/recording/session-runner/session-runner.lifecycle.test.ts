@@ -27,8 +27,8 @@ let voiceParams: {
   onExplicitDisconnect?: (reason: string) => void
 } | null = null
 
-jest.mock('@/services/voice/voice-capture.js', () => {
-  const actual = jest.requireActual('@/services/voice/voice-capture.js')
+jest.mock('@/services/voice/voice-capture/voice-capture.js', () => {
+  const actual = jest.requireActual('@/services/voice/voice-capture/voice-capture.js')
   return {
     ...actual,
     VoiceCapture: jest.fn().mockImplementation((params: typeof voiceParams) => {
