@@ -3,18 +3,18 @@
  * graceful stop (worker side).
  *
  * Contract under test (worker side of LOCKED #120):
- *   - postBillingTicks AWAITS the `server_uptime` tick; a 402
- *     (insufficientCoins:true) triggers handleInsufficientCoins().
+ *   - the billing clock's postTicks AWAITS the `server_uptime` tick; a 402
+ *     (insufficientCoins:true) triggers the out-of-Crit-Coin stop.
  *   - the `transcription` surcharge tick is fire-and-forget and NEVER drives
  *     the stop (only the unified server-uptime axis is the dunning signal).
- *   - handleInsufficientCoins() is guarded by a once-flag: exactly ONE
+ *   - the out-of-Crit-Coin stop is guarded by a once-flag: exactly ONE
  *     "out of Crit-Coin" channel message and exactly ONE stop(), even though
  *     stop()'s own final tick would 402 again.
  *   - a 500 / network error is a best-effort no-op: NO message, NO stop
  *     (a flaky meter must never tear down an in-progress recording).
  *
  * Collaborators are mocked at the module boundary so the test exercises only
- * the controller's billing→stop orchestration.
+ * the runner's billing→stop orchestration.
  */
 
 jest.mock('@/services/voice/voice-capture.js', () => ({
@@ -141,12 +141,16 @@ function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRu
   }
 }
 
-/** Reach into the controller's private surface for the unit-level drive. */
+/** Reach into the runner's private surface for the unit-level drive. */
 type Privates = {
-  postBillingTicks(minutes: number, final: boolean): Promise<void>
+  billing: {
+    postTicks(minutes: number, final: boolean): Promise<void>
+    insufficientStopFired: boolean
+    transcriptionBilled: boolean
+    transcriptionDelivered: boolean
+  }
   postBotMessage(content: string): Promise<string | null>
   threadId: string | null
-  insufficientStopFired: boolean
 }
 function priv(c: SessionRunner): Privates {
   return c as unknown as Privates
@@ -165,12 +169,12 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
 
-    await priv(controller).postBillingTicks(15, false)
+    await priv(controller).billing.postTicks(15, false)
 
     expect(stopSpy).toHaveBeenCalledTimes(1)
     expect(postBotSpy).toHaveBeenCalledTimes(1)
     expect(postBotSpy).toHaveBeenCalledWith('Out of Crit-Coin — recording ended.')
-    expect(priv(controller).insufficientStopFired).toBe(true)
+    expect(priv(controller).billing.insufficientStopFired).toBe(true)
   })
 
   it('the once-flag prevents a double-fire across two 402 ticks', async () => {
@@ -183,8 +187,8 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     // First 402: the periodic tick. Second 402: e.g. the in-flight stop's
     // own final tick. The once-flag must collapse these to a single stop +
     // single message.
-    await priv(controller).postBillingTicks(15, false)
-    await priv(controller).postBillingTicks(1, true)
+    await priv(controller).billing.postTicks(15, false)
+    await priv(controller).billing.postTicks(1, true)
 
     expect(stopSpy).toHaveBeenCalledTimes(1)
     expect(postBotSpy).toHaveBeenCalledTimes(1)
@@ -197,11 +201,11 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
 
-    await priv(controller).postBillingTicks(15, false)
+    await priv(controller).billing.postTicks(15, false)
 
     expect(stopSpy).not.toHaveBeenCalled()
     expect(postBotSpy).not.toHaveBeenCalled()
-    expect(priv(controller).insufficientStopFired).toBe(false)
+    expect(priv(controller).billing.insufficientStopFired).toBe(false)
   })
 
   it('a transcription-tick shortfall NEVER stops — only server_uptime is the signal', async () => {
@@ -210,12 +214,12 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const core = makeCore({ transcription: true, server_uptime: false })
     const controller = new SessionRunner(baseParams(core, HOSTED))
     priv(controller).threadId = 'thread-123'
-    ;(controller as unknown as { transcriptionBilled: boolean }).transcriptionBilled = true
-    ;(controller as unknown as { transcriptionDelivered: boolean }).transcriptionDelivered = true
+    priv(controller).billing.transcriptionBilled = true
+    priv(controller).billing.transcriptionDelivered = true
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
 
-    await priv(controller).postBillingTicks(15, false)
+    await priv(controller).billing.postTicks(15, false)
 
     // The transcription tick was posted, but a transcription 402 is ignored —
     // the user keeps the recording they paid server-uptime for.
@@ -231,7 +235,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const controller = new SessionRunner(baseParams(core, undefined))
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
 
-    await priv(controller).postBillingTicks(15, false)
+    await priv(controller).billing.postTicks(15, false)
 
     expect(core.postBillingTick).not.toHaveBeenCalled()
     expect(stopSpy).not.toHaveBeenCalled()

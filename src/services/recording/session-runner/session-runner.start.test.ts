@@ -369,11 +369,11 @@ describe('SessionRunner.start() — BYOK transcription-billing gate (#36)', () =
     size: 'small',
   }
   const transcriptionBilledOf = (c: SessionRunner) =>
-    (c as unknown as { transcriptionBilled: boolean }).transcriptionBilled
+    (c as unknown as { billing: { transcriptionBilled: boolean } }).billing.transcriptionBilled
   // start() arms an unref'd billing interval when cfg is present; clear it so
   // nothing lingers between tests.
   const clearBillingTimer = (c: SessionRunner) => {
-    const t = (c as unknown as { billingTimer: NodeJS.Timeout | null }).billingTimer
+    const t = (c as unknown as { billing: { timer: NodeJS.Timeout | null } }).billing.timer
     if (t) clearInterval(t)
   }
 
