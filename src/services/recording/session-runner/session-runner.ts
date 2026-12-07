@@ -23,7 +23,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ActivityType } from 'discord.js'
 import { VoiceCapture } from '@/services/voice/voice-capture.js'
 import { PcmCapture } from '@/services/recording/pcm-capture.js'
 import { RecordingSession, type TranscriptFinalEvent } from '@/services/recording/recording-session.js'
@@ -43,6 +42,7 @@ import type { SessionRunnerParams, SessionStatus, StopReason } from '@/services/
 import { BillingClock } from '@/services/recording/session-runner/billing.js'
 import { CaptionThread } from '@/services/recording/session-runner/caption-thread.js'
 import { speakerName } from '@/services/recording/session-runner/speakers.js'
+import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export class SessionRunner {
@@ -76,15 +76,10 @@ export class SessionRunner {
   /** The live captions in the recording thread, and the bot's own messages there. */
   private readonly captionThread: CaptionThread
 
+  /** The bot's recording indicator in the member list. */
+  private readonly presence: RecordingPresence
+
   private threadId: string | null = null
-  /**
-   * Tracks whether we've set the bot's presence to the recording-indicator
-   * activity in this session, so {@link runStop} only clears it once.
-   * Presence is a global (bot-identity-wide) state, not per-guild — see
-   * the comments on {@link setRecordingPresence} for the multi-tenant
-   * caveat.
-   */
-  private presenceSet = false
   /**
    * Message id of the session-start announcement — the first message in
    * the thread. The end-of-session "Back to Top" link anchors here so
@@ -152,6 +147,7 @@ export class SessionRunner {
       stop: (reason) => void this.stop(reason),
       logger: params.logger,
     })
+    this.presence = new RecordingPresence({ recordingId: params.recordingId, client: params.client, logger: params.logger })
   }
 
   /** Build the pipeline, join voice, and post the initial consent prompt. */
@@ -443,12 +439,8 @@ export class SessionRunner {
     // Who is here now, and when the table should end.
     await this.sessionEnd.arm()
 
-    // Surface a recording indicator on the bot's presence/activity so
-    // members see "🔴 Recording session" under ReSesh in the member list.
-    // Best-effort — presence updates aren't gated by Discord permissions
-    // (it's a bot self-update), but any failure is logged and the
-    // session continues either way.
-    this.setRecordingPresence()
+    // The recording indicator under ReSesh in the member list.
+    this.presence.set()
 
     // ── CFG-hosted: arm the pause-aware billing tick ────────────────────────
     // The separate `transcription` surcharge tick fires only when this
@@ -601,7 +593,7 @@ export class SessionRunner {
     )
 
     this.consent.stop()
-    this.clearRecordingPresence()
+    this.presence.clear()
     this.voice.leave('session-stop')
     this.logger.info({ recordingId: rid }, '[runStop] 1/9 voice left + presence cleared')
 
@@ -882,56 +874,6 @@ export class SessionRunner {
 
   private redactedSpeakerIds(): Set<string> {
     return this.captions.redactedSpeakerIds(this.consent.consentedIds())
-  }
-
-  /**
-   * Set the bot's presence to a recording-indicator activity so members
-   * see "🔴 Recording session" under ReSesh in the member list. Presence
-   * updates are a bot self-update — no Discord permissions are required
-   * (no CHANGE_NICKNAME, MANAGE_GUILD, etc.).
-   *
-   * Multi-tenant caveat: presence is keyed on the bot identity, not the
-   * guild. If two disrecord containers run concurrently for the same
-   * ReSesh bot token (separate users / separate guilds), the most recent
-   * presence update wins globally. For solo / single-tenant deployments
-   * this is fine; at scale we'd need a central coordinator to manage a
-   * shared "any session active?" presence. Acceptable for now.
-   */
-  private setRecordingPresence(): void {
-    try {
-      const user = this.params.client.user
-      if (!user) return
-      user.setPresence({
-        activities: [{ name: '🔴 Recording session', type: ActivityType.Watching }],
-        status: 'online',
-      })
-      this.presenceSet = true
-    } catch (err) {
-      this.logger.warn(
-        { err, recordingId: this.recordingId },
-        'failed to set recording presence (best-effort)',
-      )
-    }
-  }
-
-  /**
-   * Clear the recording-indicator presence set by {@link setRecordingPresence}.
-   * No-op when presence was never set (e.g. start() failed before reaching
-   * the presence call).
-   */
-  private clearRecordingPresence(): void {
-    if (!this.presenceSet) return
-    this.presenceSet = false
-    try {
-      const user = this.params.client.user
-      if (!user) return
-      user.setPresence({ activities: [], status: 'online' })
-    } catch (err) {
-      this.logger.warn(
-        { err, recordingId: this.recordingId },
-        'failed to clear recording presence (best-effort)',
-      )
-    }
   }
 
   private async voiceMemberIds(): Promise<string[]> {
