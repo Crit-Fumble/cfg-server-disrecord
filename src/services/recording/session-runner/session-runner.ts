@@ -1,18 +1,12 @@
 /**
- * SessionRunner — per-recording orchestrator for the standalone container.
+ * SessionRunner — one recording's full lifecycle in the standalone container. It holds one of each part beside it in
+ * this folder (consent, the capture, the thread, the live captions, billing, the end of the session, the presence
+ * indicator) and sequences them:
  *
- * Owns one recording's full lifecycle: a {@link VoiceCapture} (Discord voice connection), a {@link PcmCapture} (mp3-mix
- * disk writer), a {@link RecordingSession} (per-speaker Deepgram transcription), and a {@link ConsentManager}
- * (in-Discord button consent).
- *
- * Lifecycle:
  *   start()  → mkdir temp → join voice (capture ASAP) → create thread + wire consent surface
  *   pause()  → gate audio + transcription, close each speaker's open caption paragraph
  *   resume() → un-gate
  *   stop()   → leave voice → finalize PCM → mix → VTT → sink → post thread → report home
- *
- * The worker owns the end of the session: the empty channel, the scheduled end and the end prompt are
- * {@link SessionEnd}'s.
  *
  * Every stop, whoever asked for it, is reported home with its reason ({@link StopReason}) so the platform's bookkeeping
  * never outlives the recording (cfg-core-server#366).
@@ -118,10 +112,8 @@ export class SessionRunner {
 
     await this.consent.seed()
 
-    // The per-speaker webhook manager exists before the session can hear anyone: a caption from the first words would
-    // otherwise go out as the bot (no name, no avatar). It posts nothing itself; a speaker's webhook is made on their
-    // first caption. init() sweeps stale `cfg-resesh-rec-*` webhooks a crashed session left, freeing slots under
-    // Discord's 15-per-channel cap.
+    // Before the session can hear anyone: a caption from the first words would otherwise go out as the bot (no name,
+    // no avatar).
     this.captionThread.openWebhooks()
 
     this.capture.listen(channelSettings, (event) => this.onTranscript(event), {
@@ -180,11 +172,8 @@ export class SessionRunner {
     // The recording indicator under ReSesh in the member list.
     this.presence.set()
 
-    // ── CFG-hosted: arm the pause-aware billing tick ────────────────────────
-    // The separate `transcription` surcharge tick fires only when this session runs on the platform Deepgram key
-    // (`onPlatformKey`). BYOK or disabled transcription ⇒ server uptime only, no surcharge. Intent comes
-    // from the session's own mode — not from any rate env — and the platform-key-missing edge is covered by the
-    // delivery gate: no key ⇒ no transcripts ⇒ `transcriptionDelivered` stays false ⇒ no surcharge posted.
+    // CFG-hosted: arm the pause-aware billing tick. The transcription surcharge is billed only on the platform
+    // Deepgram key, and only once a transcript arrives (BillingClock).
     this.billing.start(p.cfg != null && this.capture.onPlatformKey)
 
     // Real-time mp3 chunks into the thread (#131), when the cadence is set.
@@ -263,20 +252,12 @@ export class SessionRunner {
     await this.capture.finalizeChunks()
 
     await this.capture.stopTranscription()
-    this.logger.info(
-      {
-        recordingId: rid,
-        captions: this.captions.size,
-        captionsDropped: this.captions.droppedCount,
-      },
-      '[runStop] 3/9 recording session stopped',
-    )
+    const counts = { captions: this.captions.size, captionsDropped: this.captions.droppedCount }
+    this.logger.info({ recordingId: rid, ...counts }, '[runStop] 3/9 recording session stopped')
 
     // CFG-hosted: stop the billing timer + post the final partial-minute tick. Best-effort — a failed tick must not
     // block post-processing.
-    await this.billing.stop().catch((err) =>
-      this.logger.warn({ err, recordingId: rid }, 'final billing tick failed'),
-    )
+    await this.billing.stop().catch((err) => this.logger.warn({ err, recordingId: rid }, 'final billing tick failed'))
     this.logger.info({ recordingId: rid }, '[runStop] 4/9 billing timer stopped')
 
     // The finished recording's length, reported home with the end (#74). Stays undefined when nothing was mixed or
@@ -315,19 +296,13 @@ export class SessionRunner {
       // Drain any still-queued per-speaker ops so a late edit can't fire against a deleted webhook. Best-effort —
       // anything still pending after the session is going down anyway.
       const drained = await this.captionThread.drain()
-      this.logger.info(
-        { recordingId: rid, drained },
-        '[runStop] 8/9 speaker op queue drained',
-      )
+      this.logger.info({ recordingId: rid, drained }, '[runStop] 8/9 speaker op queue drained')
 
       // Delete the per-speaker webhooks the manager created so we don't leave residue in the channel's webhook list
       // (15-cap globally).
       await this.captionThread.closeWebhooks()
       if (this.status !== 'failed') this.status = 'stopped'
-      this.logger.info(
-        { recordingId: rid, status: this.status, reason },
-        '[runStop] 9/9 recording session stopped',
-      )
+      this.logger.info({ recordingId: rid, status: this.status, reason }, '[runStop] 9/9 recording session stopped')
 
       // Close the loop with the platform — the report that was missing when a kicked bot ended cleanly and core kept
       // the session "active" for days. Time-bounded + best-effort inside the client; never throws.
