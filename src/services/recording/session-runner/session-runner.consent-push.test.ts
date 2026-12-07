@@ -59,10 +59,8 @@ jest.mock('@/services/discord/thread-poster.js', () => ({
 import { tmpdir } from 'node:os'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
-import {
-  SessionRunner,
-  type SessionRunnerParams,
-} from '@/services/recording/session-runner/session-runner.js'
+import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
+import { type SessionRunnerParams } from '@/services/recording/session-runner/params.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'

@@ -11,7 +11,9 @@
  */
 
 import { nanoid } from '@/utils/nanoid.js'
-import { SessionRunner, type EndPromptTrigger, type StopReason } from '@/services/recording/session-runner/session-runner.js'
+import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
+import { type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
+import { type StopReason } from '@/services/recording/session-runner/params.js'
 import { SessionRegistry, GuildConflictError, SessionNotFoundError } from '@/services/recording/session-registry.js'
 import { CoreServerClient } from '@/clients/core-server/core-server.js'
 import { createDiscordRest, type DiscordRest } from '@/clients/discord/rest/rest.js'

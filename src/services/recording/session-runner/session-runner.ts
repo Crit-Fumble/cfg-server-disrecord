@@ -12,31 +12,8 @@
  *   resume() → un-gate
  *   stop()   → leave voice → finalize PCM → mix → VTT → sink → post thread → report home
  *
- * ## The worker owns the end of the session (cfg-server-disrecord#74)
- *
- * Three things decide a recording is over without the platform saying so, and
- * all three live here because the worker is the one IN the voice channel:
- *
- *   - **Empty channel.** Humans gone for {@link EMPTY_PROMPT_AFTER_MS} → an
- *     end prompt in the thread; gone for {@link EMPTY_END_AFTER_MS} → stop.
- *     A rejoin cancels both. Bots never count as company.
- *   - **Scheduled end.** `scheduledEndAt` (from the platform's calendar) →
- *     the same prompt; unanswered for {@link END_PROMPT_TIMEOUT_MS} it ends
- *     ONLY if the channel is empty by then. A full table that ignores the
- *     prompt keeps recording, and the worker looks again every
- *     {@link END_PROMPT_RECHECK_MS} — the first look that finds the channel
- *     empty ends it (owner decision 2026-08-29). The button never expires.
- *   - **Bot disconnected.** A human removing the bot from voice is an
- *     instruction; the recording ends the normal way.
- *
- * The prompt is addressed to the host/GM (the invoker) and carries one
- * button, `End recording`. It ends the RECORDING; ending the game session or
- * the Discord event stays a human act on the platform side (owner decision
- * 2026-08-29 — no auto-ending of Discord events at this phase). Self-host: the click reaches
- * this process over the gateway. CFG-hosted: Discord delivers it to the
- * platform's interactions endpoint instead, which stops the recording over
- * the control API — so the button works in both modes without the worker
- * needing to know which one it is in.
+ * The worker owns the end of the session: the empty channel, the scheduled end
+ * and the end prompt are {@link SessionEnd}'s.
  *
  * Every stop, whoever asked for it, is reported home with its reason
  * ({@link StopReason}) so the platform's bookkeeping never outlives the
@@ -46,36 +23,25 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  ActionRowBuilder,
-  ActivityType,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  type ButtonInteraction,
-  type Client,
-  type Interaction,
-} from 'discord.js'
-import { VoiceCapture, humanMemberIds } from '@/services/voice/voice-capture.js'
+import { ActivityType } from 'discord.js'
+import { VoiceCapture } from '@/services/voice/voice-capture.js'
 import { PcmCapture } from '@/services/recording/pcm-capture.js'
 import { ActiveTimeMeter } from '@/services/recording/active-time-meter.js'
 import { RecordingSession, type TranscriptFinalEvent } from '@/services/recording/recording-session.js'
 import { buildDeepgramTokenProvider } from '@/clients/deepgram/token-provider.js'
 import { ConsentManager } from '@/services/consent/consent-manager.js'
 import { FileConsentStore, type ConsentStore } from '@/clients/consent-store.js'
-import type { ChannelSettings, SettingsStore } from '@/services/settings/settings-store.js'
+import type { ChannelSettings } from '@/services/settings/settings-store.js'
 import { processRecording } from '@/services/recording/post-process.js'
 import { ChunkRecorder, type ChunkInfo } from '@/services/recording/chunk-recorder.js'
-import type { DiscordRest } from '@/clients/discord/rest/rest.js'
 import { createRecordingThread, postChunk, postRecording, tempDirOf } from '@/services/discord/thread-poster.js'
 import { SpeakerWebhookManager } from '@/services/discord/speaker-webhook.js'
 import { DEFAULT_DISCORD_WEB_BASE, messageLink } from '@/config/discord-endpoints.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
-import type { CoreServerClient, RecordingEndReason } from '@/clients/core-server/core-server.js'
-import type { CfgHostedConfig } from '@/config/standalone.js'
-import type { OutputSink } from '@/clients/output-sink.js'
+import { SessionEnd, type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
+import type { SessionRunnerParams, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 /**
@@ -86,61 +52,6 @@ const BILLING_TICK_MINUTES = 15
 
 /** Discord per-message character cap. */
 const DISCORD_MESSAGE_MAX_CHARS = 2000
-
-/**
- * Empty-channel timeline (owner decision 2026-08-29): post the end prompt
- * after 5 minutes with no humans, end the recording after 10. Long enough
- * that a whole-table wifi blip or a bio break does not end a session; short
- * enough that an empty channel is never recorded (and billed) for an hour.
- */
-const EMPTY_PROMPT_AFTER_MS = 5 * 60_000
-const EMPTY_END_AFTER_MS = 10 * 60_000
-/**
- * How long a prompt posted for a scheduled/event end waits for a click
- * before the worker decides for itself — and it only decides "end" when the
- * channel is empty at that point. See the class doc.
- */
-const END_PROMPT_TIMEOUT_MS = 10 * 60_000
-/**
- * After an unanswered prompt found people still present: how often to look
- * again. Each look re-reads the channel over REST rather than trusting the
- * last gateway delta, so a missed voice-state event cannot keep an empty
- * channel recording.
- */
-const END_PROMPT_RECHECK_MS = 5 * 60_000
-/** `setTimeout` overflows past this and fires immediately — clamp long waits. */
-const MAX_TIMER_MS = 2 ** 31 - 1
-
-/** Why a recording stopped. Reported home verbatim — see `RecordingEndReason`. */
-export type StopReason = RecordingEndReason
-
-/** What put the end prompt on screen. Decides its wording and its timeout. */
-export type EndPromptTrigger = 'channel-empty' | 'scheduled-end' | 'event-ended'
-
-/** Test seam for the lifecycle clocks. Production leaves every field unset. */
-export interface LifecycleTimings {
-  emptyPromptMs?: number
-  emptyEndMs?: number
-  promptTimeoutMs?: number
-  promptRecheckMs?: number
-}
-
-const END_PROMPT_TEXT: Record<EndPromptTrigger, string> = {
-  'channel-empty': 'Looks like everyone has left. Session over?',
-  'scheduled-end': 'The scheduled end time has passed. Session over?',
-  'event-ended': 'The Discord event has ended. Session over?',
-}
-
-const END_RESOLVED_TEXT: Record<StopReason, string> = {
-  'channel-empty': 'Recording ended — everyone left.',
-  'scheduled-end': 'Recording ended — the scheduled end time passed and nobody kept it going.',
-  'event-ended': 'Recording ended — the Discord event ended.',
-  'bot-disconnected': 'Recording ended — the bot was disconnected from voice.',
-  'insufficient-coins': 'Recording ended — out of Crit-Coin.',
-  'user-button': 'Recording ended.',
-  'control-stop': 'Recording ended.',
-  shutdown: 'Recording ended.',
-}
 
 /** Join two caption fragments with a single space, tolerating an empty left side. */
 function joinCaption(left: string, right: string): string {
@@ -164,91 +75,6 @@ interface OpenParagraph {
   committed: string
   /** Last time this paragraph was posted to or edited, for the silence gap. */
   lastActivityAt: number
-}
-
-export type SessionStatus = 'starting' | 'recording' | 'paused' | 'stopping' | 'stopped' | 'failed'
-
-export interface SessionRunnerParams {
-  recordingId: string
-  client: Client
-  /** The worker's Discord REST calls: through core-server's relay when hosted. */
-  rest: DiscordRest
-  guildId: string
-  voiceChannelId: string
-  /** Text channel for the thread + consent prompt. Defaults to voice channel. */
-  textChannelId: string
-  /** Base of the message links posted in the thread. Absent ⇒ Discord's own. */
-  discordWebBase?: string
-  /** Whether live transcription is enabled. */
-  transcription: boolean
-  /**
-   * Deepgram credential mode. `platform` mints grant tokens from core-server;
-   * `byok` uses `deepgramKey` directly; `disabled` ⇒ record-only.
-   */
-  deepgramMode: 'platform' | 'byok' | 'disabled'
-  /** Static Deepgram key — used only for `deepgramMode='byok'`. */
-  deepgramKey: string | null
-  deepgramModel: string
-  deepgramLanguage: string
-  /** Real-time mp3 chunking cadence in minutes (#131). `<= 0` disables it. */
-  chunkMinutes: number
-  /** Output sink for the finalized mp3 + VTT. */
-  sink: OutputSink
-  /** Discord user id of the invoker — pre-consented. */
-  invokerUserId?: string
-  /**
-   * Reuse this thread rather than creating one. Set by core-server when the
-   * GM picked a thread, or when an earlier recording in the same session
-   * already has one — which is what stops a restart producing a duplicate.
-   */
-  existingThreadId?: string | null
-  /**
-   * When the platform's calendar says this session ends. Drives the
-   * scheduled-end prompt; absent (self-host, or an unscheduled recording)
-   * means no such prompt. A time already in the past at start is ignored —
-   * people who start recording after the scheduled end are clearly still
-   * playing.
-   */
-  scheduledEndAt?: Date | null
-  /**
-   * The Discord scheduled event this recording belongs to, when there is
-   * one. Informational — surfaced in `describe()` for ops; the worker never
-   * calls Discord's events API itself.
-   */
-  discordEventId?: string | null
-  /**
-   * Called exactly once, after the stop pipeline has fully completed, with
-   * why the recording stopped. The service uses it to drop a self-stopped
-   * session from its registry — without it a recording the WORKER ended
-   * (bot kicked, channel empty) stayed registered, held the guild slot, and
-   * reported `activeRecordings: 1` from an idle process.
-   */
-  onStopped?: (reason: StopReason) => void
-  /** Test seam — see {@link LifecycleTimings}. */
-  timings?: LifecycleTimings
-  /**
-   * CFG-hosted config. Present ⇒ the runner wires billing ticks,
-   * consent-sync, and transcript phone-home. Absent ⇒ pure self-host.
-   */
-  cfg?: CfgHostedConfig
-  /**
-   * Where SELF-HOST remembers channel-scoped consent, so "Yes, and remember"
-   * survives the session. Ignored when `cfg` is present — core owns persistent
-   * consent there.
-   */
-  consentStorePath: string
-  /**
-   * The container's own guild/channel settings, resolved per recording.
-   * READ-ONLY here — the control API owns writes.
-   */
-  settingsStore: SettingsStore
-  /**
-   * Phone-home client. Always supplied; it is a no-op client when self-host
-   * (see {@link CoreServerClient}). The runner only wires the
-   * billing/consent/transcript paths when `cfg` is also present.
-   */
-  core: CoreServerClient
-  logger: Logger
 }
 
 export class SessionRunner {
@@ -275,6 +101,8 @@ export class SessionRunner {
    * {@link CaptionAccumulator}.
    */
   private readonly captions: CaptionAccumulator
+  /** The empty channel, the scheduled end and the end prompt. */
+  private readonly sessionEnd: SessionEnd
   private threadId: string | null = null
   /**
    * Tracks whether we've set the bot's presence to the recording-indicator
@@ -347,20 +175,6 @@ export class SessionRunner {
   /** Why this recording is stopping / stopped. First caller of stop() wins. */
   private stopReason: StopReason | null = null
 
-  // ── Recording lifecycle (see the class doc) ────────────────────────────
-  /** Humans in the channel per the last occupancy report; null = never reported. */
-  private humansPresent: number | null = null
-  private emptyPromptTimer: NodeJS.Timeout | null = null
-  private emptyEndTimer: NodeJS.Timeout | null = null
-  private scheduledEndTimer: NodeJS.Timeout | null = null
-  private promptTimeoutTimer: NodeJS.Timeout | null = null
-  /** Armed once an unanswered prompt found people present; looks again on a cadence. */
-  private promptRecheckTimer: NodeJS.Timeout | null = null
-  /** The live end prompt, if one is on screen. Cleared once it is resolved. */
-  private endPrompt: { messageId: string; channelId: string; trigger: EndPromptTrigger } | null = null
-  /** Gateway listener for the end button (self-host delivery). Detached on stop. */
-  private endPromptHandler: ((interaction: Interaction) => void) | null = null
-
   /**
    * Per-speaker webhook caption state. Each speaker posts via their own
    * webhook (their name + avatar appear as the chat author), so Discord
@@ -410,6 +224,21 @@ export class SessionRunner {
     this.voiceChannelId = params.voiceChannelId
     this.logger = params.logger
     this.captions = new CaptionAccumulator({ logger: this.logger })
+    this.sessionEnd = new SessionEnd({
+      recordingId: params.recordingId,
+      client: params.client,
+      rest: params.rest,
+      voiceChannelId: params.voiceChannelId,
+      textChannelId: params.textChannelId,
+      buttonKey: params.cfg?.installationId ?? params.recordingId,
+      invokerUserId: params.invokerUserId,
+      scheduledEndAt: params.scheduledEndAt,
+      timings: params.timings,
+      threadId: () => this.threadId,
+      status: () => this.status,
+      stop: (reason) => void this.stop(reason),
+      logger: params.logger,
+    })
   }
 
   /** Build the pipeline, join voice, and post the initial consent prompt. */
@@ -574,7 +403,7 @@ export class SessionRunner {
       // them reach this session's recording afterwards.
       onParticipant: (userId) => this.reportParticipants([userId]),
       // Who is left in the room, on every join/leave — the empty-channel clock.
-      onOccupancyChanged: (humanIds) => this.handleOccupancy(humanIds),
+      onOccupancyChanged: (humanIds) => this.sessionEnd.onOccupancy(humanIds),
       logger: this.logger,
     })
 
@@ -699,16 +528,8 @@ export class SessionRunner {
 
     this.status = 'recording'
 
-    // ── Recording lifecycle: who is here now, and when the table should end.
-    // The end button's gateway listener is attached whatever the mode; in
-    // CFG-hosted the click never arrives here (Discord delivers it to the
-    // platform's interactions endpoint), so it is simply a listener that
-    // never fires. Seeded from a REST read rather than the gateway cache so
-    // an uncached channel reads as "empty" only when it really is.
-    this.endPromptHandler = (interaction) => this.onEndPromptInteraction(interaction)
-    p.client.on('interactionCreate', this.endPromptHandler)
-    this.handleOccupancy(await this.humanVoiceMemberIds())
-    this.armScheduledEnd()
+    // Who is here now, and when the table should end.
+    await this.sessionEnd.arm()
 
     // Surface a recording indicator on the bot's presence/activity so
     // members see "🔴 Recording session" under ReSesh in the member list.
@@ -965,9 +786,7 @@ export class SessionRunner {
     // Lifecycle first: no timer may fire a second stop mid-pipeline, and the
     // end prompt (if one is up) says what happened while the gateway is
     // still connected to say it.
-    this.clearLifecycleTimers()
-    this.detachEndPrompt()
-    await this.resolveEndPrompt(reason).catch((err) =>
+    await this.sessionEnd.end(reason).catch((err) =>
       this.logger.warn({ err, recordingId: rid }, 'end prompt resolution failed (best-effort)'),
     )
 
@@ -1079,256 +898,12 @@ export class SessionRunner {
     }
   }
 
-  // ── Recording lifecycle ──────────────────────────────────────────────────
-
   /**
-   * Post the end prompt — `Session over? [End recording]` — into the thread
-   * (or the text channel when there is no thread). One prompt at a time: a
-   * second trigger while one is on screen is a no-op, so the channel-empty
-   * and scheduled-end paths cannot stack messages.
-   *
-   * Public because the platform relays "the Discord event ended" through the
-   * control API (`POST /v1/recordings/:id/prompt-end`). A scheduled-end or
-   * event-ended prompt arms {@link END_PROMPT_TIMEOUT_MS}; the channel-empty
-   * one does not — its end is the empty clock itself.
+   * Post the end prompt. The platform relays "the Discord event ended" through the control API
+   * (`POST /v1/recordings/:id/prompt-end`); a prompt already on screen makes this a no-op.
    */
-  async promptEnd(trigger: EndPromptTrigger): Promise<void> {
-    if (this.status !== 'recording' && this.status !== 'paused') return
-    if (this.endPrompt) return
-    const channelId = this.threadId ?? this.params.textChannelId
-    try {
-      // Addressed to the host/GM when we know them (the invoker, or the
-      // auto-start host) — the prompt is theirs to answer. Everyone in the
-      // thread still sees it.
-      const mention = this.params.invokerUserId ? `<@${this.params.invokerUserId}> ` : ''
-      const messageId = await this.params.rest.postMessage(channelId, {
-        content: `${mention}${END_PROMPT_TEXT[trigger]}`,
-        components: this.endPromptButtons(),
-      })
-      this.endPrompt = { messageId, channelId, trigger }
-      this.logger.info({ recordingId: this.recordingId, trigger, messageId }, 'end prompt posted')
-    } catch (err) {
-      this.logger.warn({ err, recordingId: this.recordingId, trigger }, 'end prompt post failed')
-      return
-    }
-    if (trigger === 'channel-empty') return
-    const timeoutMs = this.params.timings?.promptTimeoutMs ?? END_PROMPT_TIMEOUT_MS
-    this.clearTimer('promptTimeoutTimer')
-    this.promptTimeoutTimer = this.after(timeoutMs, () => void this.onEndPromptTimeout(trigger))
-  }
-
-  /**
-   * The prompt went unanswered. End only if nobody is left — a table that is
-   * still talking past its scheduled end has answered by staying. Otherwise
-   * say so, leave the button up (it never expires), and look again every
-   * {@link END_PROMPT_RECHECK_MS}; the first look that finds the channel
-   * empty ends the recording.
-   */
-  private async onEndPromptTimeout(trigger: EndPromptTrigger): Promise<void> {
-    this.promptTimeoutTimer = null
-    if (!this.endPrompt || this.endPrompt.trigger !== trigger) return
-    if (this.humansPresent === 0) {
-      this.logger.info({ recordingId: this.recordingId, trigger }, 'end prompt unanswered and channel empty — ending')
-      void this.stop(trigger)
-      return
-    }
-    this.logger.info(
-      { recordingId: this.recordingId, trigger, humansPresent: this.humansPresent },
-      'end prompt unanswered but people are still here — recording continues, looking again on a cadence',
-    )
-    await this.editEndPrompt(
-      'Still recording — press **End recording** when you are done.',
-      this.endPromptButtons(),
-    )
-    const recheckMs = this.params.timings?.promptRecheckMs ?? END_PROMPT_RECHECK_MS
-    this.clearRecheck()
-    const timer = setInterval(() => void this.recheckAfterPrompt(trigger), recheckMs)
-    timer.unref()
-    this.promptRecheckTimer = timer
-  }
-
-  /**
-   * One look after an unanswered prompt. Reads the channel's own member list
-   * (not the last occupancy report) so a missed gateway event cannot keep an empty channel
-   * recording, feeds the result through the normal occupancy path, and ends
-   * the recording if nobody is there.
-   */
-  private async recheckAfterPrompt(trigger: EndPromptTrigger): Promise<void> {
-    if (this.status !== 'recording' && this.status !== 'paused') {
-      this.clearRecheck()
-      return
-    }
-    const humans = await this.humanVoiceMemberIds()
-    this.handleOccupancy(humans)
-    if (humans.length > 0) {
-      this.logger.info({ recordingId: this.recordingId, trigger, humans: humans.length }, 'post-prompt look: people still here')
-      return
-    }
-    this.logger.info({ recordingId: this.recordingId, trigger }, 'post-prompt look found the channel empty — ending')
-    this.clearRecheck()
-    void this.stop(trigger)
-  }
-
-  private clearRecheck(): void {
-    if (this.promptRecheckTimer) clearInterval(this.promptRecheckTimer)
-    this.promptRecheckTimer = null
-  }
-
-  /** Occupancy report from VoiceCapture (and the REST seed at start). */
-  private handleOccupancy(humanIds: string[]): void {
-    if (this.status === 'stopping' || this.status === 'stopped' || this.status === 'failed') return
-    const before = this.humansPresent
-    this.humansPresent = humanIds.length
-    if (humanIds.length > 0) {
-      if (before === 0 || this.emptyEndTimer) {
-        this.logger.info({ recordingId: this.recordingId, humans: humanIds.length }, 'channel occupied again — empty clock cancelled')
-      }
-      this.clearTimer('emptyPromptTimer')
-      this.clearTimer('emptyEndTimer')
-      if (this.endPrompt?.trigger === 'channel-empty') {
-        const prompt = this.endPrompt
-        this.endPrompt = null
-        void this.editMessage(prompt.channelId, prompt.messageId, "Someone's back — recording continues.", [])
-      }
-      return
-    }
-    // Empty. Arm the clock once; repeated "still empty" reports (mute/deafen
-    // churn from nobody, cache refreshes) must not push the deadline out.
-    if (this.emptyEndTimer) return
-    const promptMs = this.params.timings?.emptyPromptMs ?? EMPTY_PROMPT_AFTER_MS
-    const endMs = this.params.timings?.emptyEndMs ?? EMPTY_END_AFTER_MS
-    this.logger.info({ recordingId: this.recordingId, promptMs, endMs }, 'channel empty — end clock armed')
-    this.emptyPromptTimer = this.after(promptMs, () => {
-      this.emptyPromptTimer = null
-      void this.promptEnd('channel-empty')
-    })
-    this.emptyEndTimer = this.after(endMs, () => {
-      this.emptyEndTimer = null
-      this.logger.info({ recordingId: this.recordingId }, 'channel empty for the full window — ending')
-      void this.stop('channel-empty')
-    })
-  }
-
-  private armScheduledEnd(): void {
-    const at = this.params.scheduledEndAt
-    if (!at) return
-    const delay = at.getTime() - Date.now()
-    if (!Number.isFinite(delay) || delay <= 0) {
-      this.logger.info({ recordingId: this.recordingId, scheduledEndAt: at.toISOString() }, 'scheduled end already passed at start — ignored')
-      return
-    }
-    this.scheduledEndTimer = this.after(Math.min(delay, MAX_TIMER_MS), () => {
-      this.scheduledEndTimer = null
-      void this.promptEnd('scheduled-end')
-    })
-  }
-
-  private endPromptCustomId(): string {
-    // Same key the consent buttons use: installationId in CFG-hosted (what
-    // the platform's handler expects), the local recordingId in self-host.
-    return `end_recording:${this.params.cfg?.installationId ?? this.recordingId}`
-  }
-
-  private endPromptButtons(): unknown[] {
-    return [
-      new ActionRowBuilder<ButtonBuilder>()
-        .addComponents(
-          new ButtonBuilder()
-            .setCustomId(this.endPromptCustomId())
-            .setLabel('End recording')
-            .setStyle(ButtonStyle.Danger)
-            .setEmoji('⏹️'),
-        )
-        .toJSON(),
-    ]
-  }
-
-  /** Gateway delivery of the end button (self-host). */
-  private onEndPromptInteraction(interaction: Interaction): void {
-    if (!interaction.isButton() || interaction.customId !== this.endPromptCustomId()) return
-    void this.handleEndPromptClick(interaction)
-  }
-
-  private async handleEndPromptClick(interaction: ButtonInteraction): Promise<void> {
-    if (this.status === 'stopping' || this.status === 'stopped') {
-      await interaction.reply({ content: 'This recording is already ending.', flags: MessageFlags.Ephemeral }).catch(() => undefined)
-      return
-    }
-    const member = interaction.member as { displayName?: string } | null
-    const name = member?.displayName || interaction.user.displayName || interaction.user.username
-    this.logger.info({ recordingId: this.recordingId, userId: interaction.user.id }, 'end button clicked — ending recording')
-    // One call acks the click AND rewrites the prompt, so the button is gone
-    // before the (minutes-long) stop pipeline runs.
-    await interaction
-      .update({ content: `Recording ended by ${name}.`, components: [] })
-      .catch((err) => this.logger.warn({ err, recordingId: this.recordingId }, 'end button ack failed'))
-    this.endPrompt = null
-    void this.stop('user-button')
-  }
-
-  /**
-   * Rewrite a live end prompt to say how the recording actually ended — but
-   * only if nobody beat us to it. The platform's own click handler resolves
-   * the message (CFG-hosted) before stopping us over the control API, and its
-   * "ended by <name>" is the better text; a message with no components left
-   * is one that has already been resolved.
-   */
-  private async resolveEndPrompt(reason: StopReason): Promise<void> {
-    const prompt = this.endPrompt
-    if (!prompt) return
-    this.endPrompt = null
-    if (!(await this.params.rest.messageHasButtons(prompt.channelId, prompt.messageId))) return
-    await this.params.rest.editMessage(prompt.channelId, prompt.messageId, {
-      content: END_RESOLVED_TEXT[reason],
-      components: [],
-    })
-  }
-
-  private async editEndPrompt(content: string, components: unknown[]): Promise<void> {
-    const prompt = this.endPrompt
-    if (!prompt) return
-    await this.editMessage(prompt.channelId, prompt.messageId, content, components)
-  }
-
-  private async editMessage(
-    channelId: string,
-    messageId: string,
-    content: string,
-    components: unknown[],
-  ): Promise<void> {
-    try {
-      await this.params.rest.editMessage(channelId, messageId, { content, components })
-    } catch (err) {
-      this.logger.warn({ err, recordingId: this.recordingId, messageId }, 'end prompt edit failed (best-effort)')
-    }
-  }
-
-  private after(ms: number, fn: () => void): NodeJS.Timeout {
-    const t = setTimeout(fn, ms)
-    t.unref()
-    return t
-  }
-
-  private clearTimer(
-    name: 'emptyPromptTimer' | 'emptyEndTimer' | 'scheduledEndTimer' | 'promptTimeoutTimer',
-  ): void {
-    const t = this[name]
-    if (t) clearTimeout(t)
-    this[name] = null
-  }
-
-  private clearLifecycleTimers(): void {
-    this.clearTimer('emptyPromptTimer')
-    this.clearTimer('emptyEndTimer')
-    this.clearTimer('scheduledEndTimer')
-    this.clearTimer('promptTimeoutTimer')
-    this.clearRecheck()
-  }
-
-  private detachEndPrompt(): void {
-    if (!this.endPromptHandler) return
-    this.params.client.off('interactionCreate', this.endPromptHandler)
-    this.endPromptHandler = null
+  promptEnd(trigger: EndPromptTrigger): Promise<void> {
+    return this.sessionEnd.promptEnd(trigger)
   }
 
   private async reportEnded(reason: StopReason, durationMs: number | undefined): Promise<void> {
@@ -1336,17 +911,6 @@ export class SessionRunner {
     await this.params.core.postRecordingEnded(reason, durationMs).catch((err: unknown) => {
       this.logger.warn({ err, recordingId: this.recordingId, reason }, 'recording-ended report failed')
     })
-  }
-
-  /** Humans in the recorded channel — the seed for the empty clock. */
-  private async humanVoiceMemberIds(): Promise<string[]> {
-    const { client } = this.params
-    try {
-      const channel = await readVoiceChannel(client, this.voiceChannelId)
-      return channel ? humanMemberIds(channel.members).filter((id) => id !== client.user?.id) : []
-    } catch {
-      return [] // a start never fails on who is in the room
-    }
   }
 
   /**
@@ -1412,8 +976,7 @@ export class SessionRunner {
       paused: this.status === 'paused',
       scheduledEndAt: this.params.scheduledEndAt?.toISOString() ?? null,
       discordEventId: this.params.discordEventId ?? null,
-      humansPresent: this.humansPresent,
-      endPromptPosted: this.endPrompt != null,
+      ...this.sessionEnd.state,
       stopReason: this.stopReason,
     }
   }
