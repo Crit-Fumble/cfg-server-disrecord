@@ -8,7 +8,7 @@ import { speakerName } from '@/services/recording/session-runner/speakers.js'
 import { buildDeepgramTokenProvider } from '@/clients/deepgram/token-provider.js'
 import type { DeepgramTokenProvider } from '@/clients/deepgram/deepgram.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
-import type { ChannelSettings } from '@/services/settings/settings-store.js'
+import type { ChannelSettings } from '@/types/settings.js'
 import type { SessionRunnerParams } from '@/services/recording/session-runner/params.js'
 
 /** What the voice connection tells the runner. */

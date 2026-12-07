@@ -1,10 +1,7 @@
-import {
-  parseSettingsFile,
-  pickChannelSettings,
-  SettingsWriteError,
-  type AccessGrant,
-  type SettingsStore,
-} from '@/services/settings/settings-store.js'
+import type { SettingsStore } from '@/services/settings/settings-store.js'
+import { SettingsWriteError } from '@/clients/settings-file.js'
+import { parseSettingsFile, pickChannelSettings } from '@/utils/settings-document.js'
+import type { AccessGrant } from '@/types/settings.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 /** What the settings use cases act on: the container's own settings document. */
@@ -59,7 +56,7 @@ export async function readGrants(deps: SettingsDeps, guildId: string) {
   return { grants: world?.grants ?? [] }
 }
 
-/** The whole document. It carries no credential and no platform id (see settings-store.ts), so it is safe to hand over. */
+/** The whole document. It carries no credential and no platform id (see utils/settings-document.ts), so it is safe to hand over. */
 export function exportSettings(deps: SettingsDeps) {
   return deps.store.load()
 }

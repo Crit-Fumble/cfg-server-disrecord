@@ -1,6 +1,6 @@
 /** What the start reads before it joins: this channel's settings and who is in the room. */
 import type { Client } from 'discord.js'
-import type { ChannelSettings } from '@/services/settings/settings-store.js'
+import type { ChannelSettings } from '@/types/settings.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
 import type { SessionRunnerParams } from '@/services/recording/session-runner/params.js'
 

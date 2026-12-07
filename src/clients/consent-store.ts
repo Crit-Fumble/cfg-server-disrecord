@@ -21,8 +21,8 @@
  * store — per-channel settings live in `services/settings/settings-store.ts`.
  *
  * ⚠️ Never constructed CFG-hosted. Core owns persistent consent there, and two
- * writers would mean reconciling them — see the session controller's `cfg`
- * branch, the same split `ConsentSync` already uses.
+ * writers would mean reconciling them — see SessionConsent's `cfg` branch
+ * (services/recording/session-runner/consent.ts), the same split `ConsentSync` already uses.
  *
  * ## Semantics — mirrored from core's `handleConsentButton`
  *

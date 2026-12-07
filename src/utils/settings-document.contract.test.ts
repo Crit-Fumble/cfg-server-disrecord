@@ -5,18 +5,14 @@
  * inside it), and this file pins the SAME three expectation literals as
  * cfg-core-server/src/services/disrecord/settings-file/settings-file.contract.test.ts —
  * so semantic drift between the two parsers fails a build, not just shape
- * drift. THIS repo (settings-store.ts) is the source of truth; core carries a
+ * drift. THIS repo (utils/settings-document.ts) is the source of truth; core carries a
  * verbatim mirror. If a change here goes red, change BOTH parsers or neither.
  */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPO_ROOT } from '@tests/helpers/repo-root.js'
-import {
-  CHANNEL_SETTINGS_KEYS,
-  effectiveSettings,
-  parseSettingsFile,
-} from '@/services/settings/settings-store.js'
+import { CHANNEL_SETTINGS_KEYS, effectiveSettings, parseSettingsFile } from '@/utils/settings-document.js'
 
 const raw = readFileSync(join(REPO_ROOT, 'tests/unit/settings/fixtures/settings-contract.worlds.json'), 'utf8')
 

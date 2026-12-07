@@ -331,7 +331,7 @@ describe('⚠️ credential guard — nothing plantable is readable back', () =>
     // Fastify's body parser is secure-json-parse with protoAction:'error', so
     // this never reaches the route. Pinned because it is the FIRST layer, and
     // knowing which layer catches what matters when one of them changes: the
-    // allow-list in settings-store.ts is the second, covering the paths that
+    // allow-list in utils/settings-document.ts is the second, covering the paths that
     // don't go through this parser (direct store calls, and an import body
     // already parsed by the time it is normalized).
     expect(res.statusCode).toBe(400)
