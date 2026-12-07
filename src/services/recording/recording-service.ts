@@ -13,7 +13,7 @@
 import { nanoid } from '@/utils/nanoid.js'
 import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 import { type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
-import { type StopReason } from '@/services/recording/session-runner/params.js'
+import type { SessionSnapshot, StopReason } from '@/services/recording/session-runner/params.js'
 import { SessionRegistry, GuildConflictError, SessionNotFoundError } from '@/services/recording/session-registry.js'
 import { CoreServerClient } from '@/clients/core-server/core-server.js'
 import { createDiscordRest, type DiscordRest } from '@/clients/discord/rest/rest.js'
@@ -242,17 +242,17 @@ export class RecordingService {
   }
 
   /** Snapshot of one session, or null when it isn't active. */
-  describe(recordingId: string): ReturnType<SessionRunner['describe']> | null {
+  describe(recordingId: string): SessionSnapshot | null {
     return this.registry.get(recordingId)?.describe() ?? null
   }
 
   /** Snapshot of every active session. */
-  list(): Array<ReturnType<SessionRunner['describe']>> {
+  list(): Array<SessionSnapshot> {
     return this.registry.list().map((c) => c.describe())
   }
 
   /** Active session for a guild, or null. Used by the slash handler. */
-  describeByGuild(guildId: string): ReturnType<SessionRunner['describe']> | null {
+  describeByGuild(guildId: string): SessionSnapshot | null {
     return this.registry.getByGuild(guildId)?.describe() ?? null
   }
 

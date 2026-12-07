@@ -20,6 +20,25 @@ export interface LifecycleTimings {
 
 export type SessionStatus = 'starting' | 'recording' | 'paused' | 'stopping' | 'stopped' | 'failed'
 
+/** One recording, as the control API shows it. */
+export interface SessionSnapshot {
+  recordingId: string
+  guildId: string
+  voiceChannelId: string
+  status: SessionStatus
+  startedAt: number
+  speakerCount: number
+  /** Who has decided what, so an operator can act on a visible id. */
+  consent: { consented: string[]; pending: string[]; declined: string[] }
+  paused: boolean
+  /** Recording lifecycle — for the dashboard / ops, not for control. */
+  scheduledEndAt: string | null
+  discordEventId: string | null
+  humansPresent: number | null
+  endPromptPosted: boolean
+  stopReason: StopReason | null
+}
+
 export interface SessionRunnerParams {
   recordingId: string
   client: Client

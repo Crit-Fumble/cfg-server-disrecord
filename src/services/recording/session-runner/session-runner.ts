@@ -35,7 +35,7 @@ import { postChunk } from '@/services/discord/thread-poster.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
 import { SessionEnd, type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
-import type { SessionRunnerParams, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'
+import type { SessionRunnerParams, SessionSnapshot, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'
 import { BillingClock } from '@/services/recording/session-runner/billing.js'
 import { CaptionThread } from '@/services/recording/session-runner/caption-thread.js'
 import { speakerName } from '@/services/recording/session-runner/speakers.js'
@@ -545,23 +545,7 @@ export class SessionRunner {
   }
 
   /** Snapshot for the control API. */
-  describe(): {
-    recordingId: string
-    guildId: string
-    voiceChannelId: string
-    status: SessionStatus
-    startedAt: number
-    speakerCount: number
-    /** Who has decided what, so an operator can act on a visible id. */
-    consent: { consented: string[]; pending: string[]; declined: string[] }
-    paused: boolean
-    /** Recording lifecycle — for the dashboard / ops, not for control. */
-    scheduledEndAt: string | null
-    discordEventId: string | null
-    humansPresent: number | null
-    endPromptPosted: boolean
-    stopReason: StopReason | null
-  } {
+  describe(): SessionSnapshot {
     return {
       recordingId: this.recordingId,
       guildId: this.guildId,
