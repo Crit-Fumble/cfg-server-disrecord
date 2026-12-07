@@ -26,7 +26,7 @@ import {
   splitMp3AtBreakpoints,
 } from '@/recording/audio-splitter.js'
 import { generateVtt } from '@/recording/vtt-generator.js'
-import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { CaptionEntry } from '@/types/captions.js'
 import type { PostProcessResult } from '@/recording/post-process.js'
 import type { Logger } from '@/logger.js'
 

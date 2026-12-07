@@ -2,7 +2,7 @@
  * generateVtt — WebVTT output + redaction + per-part windowing.
  */
 import { generateVtt } from '@/recording/vtt-generator.js'
-import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { CaptionEntry } from '@/types/captions.js'
 
 function caption(over: Partial<CaptionEntry>): CaptionEntry {
   return {

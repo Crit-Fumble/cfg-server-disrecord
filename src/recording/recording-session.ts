@@ -13,7 +13,7 @@
  */
 
 import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/client.js'
-import type { DeepgramWord } from '@/deepgram/types.js'
+import type { DeepgramWord } from '@/types/deepgram.js'
 import type { Logger } from '@/logger.js'
 
 /** Deepgram expects PCM at this sample rate (matches Discord Opus output). */

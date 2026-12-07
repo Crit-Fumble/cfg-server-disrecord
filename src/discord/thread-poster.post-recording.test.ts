@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import { postRecording } from '@/discord/thread-poster.js'
 import { DISCORD_MAX_PART_BYTES } from '@/recording/audio-splitter.js'
 import type { PostProcessResult } from '@/recording/post-process.js'
-import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { CaptionEntry } from '@/types/captions.js'
 
 const silentLogger = {
   info: jest.fn(),

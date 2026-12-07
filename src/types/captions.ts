@@ -6,7 +6,7 @@
  * Mirrors cfg-core-server's `services/recording/caption-types.ts`.
  */
 
-import type { DeepgramWord } from '@/deepgram/types.js'
+import type { DeepgramWord } from '@/types/deepgram.js'
 
 /**
  * One finalized utterance. `startSec` / `endSec` are seconds relative to

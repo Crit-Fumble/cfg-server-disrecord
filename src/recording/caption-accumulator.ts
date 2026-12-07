@@ -38,7 +38,7 @@
  * moving parts; revisit if a real session is ever observed near the cap.
  */
 
-import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { CaptionEntry } from '@/types/captions.js'
 import type { Logger } from '@/logger.js'
 
 /**
