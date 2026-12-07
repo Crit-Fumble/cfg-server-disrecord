@@ -18,7 +18,7 @@
  *
  * Deliberately ONE concern: a channel-scoped opt-in / opt-out per Discord user,
  * which is exactly the scope core uses for this surface. Not a general settings
- * store — per-channel settings live in `settings/settings-store.ts`.
+ * store — per-channel settings live in `services/settings/settings-store.ts`.
  *
  * ⚠️ Never constructed CFG-hosted. Core owns persistent consent there, and two
  * writers would mean reconciling them — see the session controller's `cfg`

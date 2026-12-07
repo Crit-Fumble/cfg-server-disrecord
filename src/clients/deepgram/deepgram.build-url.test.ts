@@ -147,7 +147,7 @@ describe('buildDeepgramUrl — keywords (Nova-3 fold-into-keyterm)', () => {
 describe('buildDeepgramUrl — keyterms (Nova-3 phrase boost, #677)', () => {
   // Deepgram's documented param name is `keyterm` SINGULAR (repeated).
   // The plural form `keyterms` returns HTTP 400 on the handshake — see
-  // the comment in client.ts and https://developers.deepgram.com/docs/keyterm.
+  // the comment in deepgram.ts and https://developers.deepgram.com/docs/keyterm.
   // The caller's API still takes a `keyterms` array (list-of-keyterms
   // reads naturally); only the wire-level param name is singular.
   it('appends each keyterm as a separate `keyterm=` param', () => {

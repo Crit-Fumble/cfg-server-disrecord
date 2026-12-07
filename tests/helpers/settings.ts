@@ -10,7 +10,7 @@
 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FileSettingsStore, type SettingsStore } from '@/settings/settings-store.js'
+import { FileSettingsStore, type SettingsStore } from '@/services/settings/settings-store.js'
 
 const silentLogger = {
   info: () => undefined,

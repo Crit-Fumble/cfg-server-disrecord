@@ -1,11 +1,11 @@
 /**
- * Every Discord REST call goes through DiscordRest (discord-rest.ts), so a hosted recording's calls reach Discord
- * through core-server. A new one written straight on discord.js fails here. What may stay direct, file by file:
+ * Every Discord REST call goes through DiscordRest (clients/discord/rest/rest.ts), so a hosted recording's calls reach
+ * Discord through core-server. A new one written straight on discord.js fails here. What may stay direct, file by file:
  *
- *   - discord-rest.ts           the self-hosted implementation itself
- *   - gateway/*                 the gateway and the voice connection
- *   - voice-channel.ts          the voice channel discord.js already holds
- *   - thread-poster.ts          the MP3 uploads (owner, 2026-11-27)
+ *   - clients/discord/rest/rest.ts           the self-hosted implementation itself
+ *   - clients/discord/gateway.ts and services/voice/voice-capture.ts: the gateway and the voice connection
+ *   - clients/discord/voice-channel.ts       the voice channel discord.js already holds
+ *   - services/discord/thread-poster.ts      the MP3 uploads (owner, 2026-11-27)
  *   - consent-manager.ts and session-controller.ts: answers to a button click, which only a self-hosted worker gets
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -32,11 +32,11 @@ const ALLOWED: Record<string, RegExp> = {
   'clients/discord/rest/rest.ts': /./,
   'config/discord-endpoints.ts': /^discord\.com\/api$/,
   'clients/discord/voice-channel.ts': /^channels\.fetch\($/,
-  'discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,
+  'services/discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,
   'clients/discord/gateway.ts': /./,
-  'gateway/voice-capture.ts': /./,
-  'consent/consent-manager.ts': /^interaction\s*\./,
-  'recording/session-controller.ts': /^interaction\s*\./,
+  'services/voice/voice-capture.ts': /./,
+  'services/consent/consent-manager.ts': /^interaction\s*\./,
+  'services/recording/session-controller.ts': /^interaction\s*\./,
 }
 
 /** Every source file in src/; a test beside its source is not one. */

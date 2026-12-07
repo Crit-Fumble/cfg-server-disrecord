@@ -121,7 +121,7 @@ export interface StandaloneConfig {
   consentStorePath: string
   /**
    * Where this container's own guild/channel settings live — the Foundry-shaped
-   * world/scene document (`src/settings/settings-store.ts`).
+   * world/scene document (`src/services/settings/settings-store.ts`).
    *
    * Defaults OUTSIDE `outputDir`, unlike the consent store: recordings are the
    * artifact a user syncs, prunes or hands to someone else, and configuration

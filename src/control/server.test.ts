@@ -7,9 +7,9 @@
 import type { FastifyInstance } from 'fastify'
 import { CONTROL_REQUESTS_PER_MINUTE, startControlServer } from '@/control/server.js'
 import { createControlAuthenticator } from '@/control/auth.js'
-import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/recording/recording-service.js'
-import type { RecordingService } from '@/recording/recording-service.js'
-import { VoiceJoinError } from '@/gateway/voice-capture.js'
+import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/services/recording/recording-service.js'
+import type { RecordingService } from '@/services/recording/recording-service.js'
+import { VoiceJoinError } from '@/services/voice/voice-capture.js'
 import { logger } from '@/clients/logger/logger.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 

@@ -1,5 +1,5 @@
 /**
- * DiscordRest's webhook calls (discord-rest.ts): the per-speaker caption webhooks, through core-server's relay when
+ * DiscordRest's webhook calls (rest.ts): the per-speaker caption webhooks, through core-server's relay when
  * hosted (webhooks.list, webhook.create, webhook.delete, webhook.execute, webhook.message.edit) and through discord.js
  * when self-hosted. A send goes out under the speaker's name and avatar, into the recording thread.
  */

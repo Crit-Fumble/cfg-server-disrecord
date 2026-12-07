@@ -45,7 +45,7 @@ import type { Logger } from '@/clients/logger/logger.js'
 /**
  * The per-session policy core serves at recording start: the consent set and
  * speaker names, ONLY. The worker reads Deepgram boosts from its own settings
- * store (`src/settings/settings-store.ts`), not from the platform. Re-adding
+ * store (`src/services/settings/settings-store.ts`), not from the platform. Re-adding
  * operational settings here would rebuild a round-trip that is cut on purpose.
  */
 export interface SessionPolicy {

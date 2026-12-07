@@ -1,5 +1,5 @@
 /**
- * DiscordRest (discord-rest.ts): the worker's Discord REST calls behind one
+ * DiscordRest (rest.ts): the worker's Discord REST calls behind one
  * interface, through core-server's relay when hosted and through discord.js
  * when self-hosted. readChannel answers the same either way:
  *

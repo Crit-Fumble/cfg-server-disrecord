@@ -8,7 +8,7 @@
  * by {@link createDiscordRest}; no caller branches on it.
  *
  * Stays direct either way: the gateway and the voice connection
- * (discord-gateway.ts, voice-capture.ts), the MP3 uploads, and the button
+ * (gateway.ts, services/voice/voice-capture.ts), the MP3 uploads, and the button
  * handlers (they run only self-hosted: hosted, core-server receives a
  * persona's clicks).
  *

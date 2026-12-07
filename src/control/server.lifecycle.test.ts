@@ -7,8 +7,8 @@
 import type { FastifyInstance } from 'fastify'
 import { startControlServer } from '@/control/server.js'
 import { createControlAuthenticator } from '@/control/auth.js'
-import { SessionNotFoundError } from '@/recording/recording-service.js'
-import type { RecordingService } from '@/recording/recording-service.js'
+import { SessionNotFoundError } from '@/services/recording/recording-service.js'
+import type { RecordingService } from '@/services/recording/recording-service.js'
 import { logger } from '@/clients/logger/logger.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 
