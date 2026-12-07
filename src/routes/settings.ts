@@ -61,12 +61,19 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import {
-  parseSettingsFile,
-  pickChannelSettings,
-  SettingsWriteError,
-  type AccessGrant,
-  type SettingsStore,
-} from '@/services/settings/settings-store.js'
+  clearScene,
+  exportSettings,
+  importSettings,
+  listWorlds,
+  readGrants,
+  readScene,
+  readWorld,
+  replaceGrants,
+  setScene,
+  setWorldDefaults,
+  type SettingsDeps,
+  type WriteFailed,
+} from '@/controllers/settings/settings.js'
 import { isSnowflake } from '@/utils/snowflake.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
@@ -86,41 +93,27 @@ const READ_ONLY_BODY = {
     'platform; the container reads the file it is given.',
 } as const
 
+/**
+ * Answer a write that never reached disk with a status that says what happened: 409 when the file on disk is
+ * unreadable and refuses to be overwritten, 500 when the write itself failed. Answering 200 for a change that never
+ * reached disk is the worst outcome available here, so neither case is swallowed.
+ *
+ * Answered per handler rather than through `app.setErrorHandler`, because these routes register onto the SHARED
+ * control-server instance: an error handler here would take over the recording routes' own answers too.
+ */
+function writeFailed(reply: FastifyReply, failed: WriteFailed): FastifyReply {
+  return reply
+    .status(failed.reason === 'locked' ? 409 : 500)
+    .send({ error: `settings_write_${failed.reason}`, message: failed.message })
+}
+
 export function registerSettingsRoutes(
   app: FastifyInstance,
-  store: SettingsStore,
+  store: SettingsDeps['store'],
   opts: SettingsRoutesOptions,
 ): void {
   const { readOnly, logger } = opts
-
-  /**
-   * Run a store write and, if it fails, answer with a status that says what
-   * happened. Returns false when it already replied.
-   *
-   * Scoped per-handler rather than via `app.setErrorHandler`, because this
-   * registers onto the SHARED control-server instance — an error handler here
-   * would silently take over the recording routes, which do their own careful
-   * mapping in `notFoundOr500`.
-   *
-   *   locked → 409, the file on disk is unreadable and refuses to be clobbered
-   *   io     → 500, the write itself failed (disk full, read-only mount)
-   *
-   * Answering 200 for a change that never reached disk is the worst outcome
-   * available here, so neither case is swallowed.
-   */
-  async function persisted(reply: FastifyReply, op: () => Promise<void>): Promise<boolean> {
-    try {
-      await op()
-      return true
-    } catch (err) {
-      if (!(err instanceof SettingsWriteError)) throw err
-      logger.error({ err, reason: err.reason }, 'settings write rejected')
-      void reply
-        .status(err.reason === 'locked' ? 409 : 500)
-        .send({ error: `settings_write_${err.reason}`, message: err.message })
-      return false
-    }
-  }
+  const deps: SettingsDeps = { store, logger }
 
   /**
    * Guard a write verb. Returns true when the request has been answered.
@@ -137,15 +130,12 @@ export function registerSettingsRoutes(
 
   // ── Reads ────────────────────────────────────────────────────────────────
 
-  app.get('/v1/worlds', async () => {
-    const file = await store.load()
-    return { worlds: file.worlds }
-  })
+  app.get('/v1/worlds', async () => listWorlds(deps))
 
   app.get('/v1/worlds/:guildId', async (req, reply) => {
     const { guildId } = req.params as { guildId: string }
     if (!isSnowflake(guildId)) return reply.status(400).send({ error: 'invalid_guild_id' })
-    const world = await store.world(guildId)
+    const world = await readWorld(deps, guildId)
     if (!world) return reply.status(404).send({ error: 'not_found' })
     return reply.send(world)
   })
@@ -155,33 +145,21 @@ export function registerSettingsRoutes(
     if (!isSnowflake(guildId) || !isSnowflake(channelId)) {
       return reply.status(400).send({ error: 'invalid_id' })
     }
-    const world = await store.world(guildId)
-    // `effective` is what the recording will actually use; `override` is only
-    // what this channel sets itself. The settings UI needs both — showing the
-    // resolved value in an input would make every inherited field look
-    // explicitly set, and saving the form would freeze the inheritance.
-    return reply.send({
-      effective: await store.effective(guildId, channelId),
-      override: world?.scenes?.[channelId] ?? {},
-    })
+    return reply.send(await readScene(deps, guildId, channelId))
   })
 
   app.get('/v1/worlds/:guildId/grants', async (req, reply) => {
     const { guildId } = req.params as { guildId: string }
     if (!isSnowflake(guildId)) return reply.status(400).send({ error: 'invalid_guild_id' })
-    const world = await store.world(guildId)
-    return reply.send({ grants: world?.grants ?? [] })
+    return reply.send(await readGrants(deps, guildId))
   })
 
   app.get('/v1/settings/export', async (_req, reply) => {
-    const file = await store.load()
-    // A download, not an API payload — the operator saves this, edits it, and
-    // uploads it back. Safe to hand over by construction: the document carries
-    // no credentials and no platform identifiers (see settings-store.ts).
+    // A download, not an API payload: the operator saves this, edits it, and uploads it back.
     return reply
       .header('content-type', 'application/json; charset=utf-8')
       .header('content-disposition', 'attachment; filename="disrecord-settings.json"')
-      .send(JSON.stringify(file, null, 2))
+      .send(JSON.stringify(await exportSettings(deps), null, 2))
   })
 
   // ── Writes ───────────────────────────────────────────────────────────────
@@ -190,11 +168,9 @@ export function registerSettingsRoutes(
     if (refusedForReadOnly(reply)) return
     const { guildId } = req.params as { guildId: string }
     if (!isSnowflake(guildId)) return reply.status(400).send({ error: 'invalid_guild_id' })
-    // pickChannelSettings is the allow-list — unknown keys never reach disk.
-    const settings = pickChannelSettings(req.body)
-    if (!(await persisted(reply, () => store.setWorldDefaults(guildId, settings)))) return
-    logger.info({ guildId, fields: Object.keys(settings) }, 'world defaults updated')
-    return reply.send({ defaults: settings })
+    const outcome = await setWorldDefaults(deps, guildId, req.body)
+    if (outcome.kind === 'write-failed') return writeFailed(reply, outcome)
+    return reply.send({ defaults: outcome.defaults })
   })
 
   app.put('/v1/worlds/:guildId/scenes/:channelId', async (req, reply) => {
@@ -203,13 +179,9 @@ export function registerSettingsRoutes(
     if (!isSnowflake(guildId) || !isSnowflake(channelId)) {
       return reply.status(400).send({ error: 'invalid_id' })
     }
-    const settings = pickChannelSettings(req.body)
-    if (!(await persisted(reply, () => store.setScene(guildId, channelId, settings)))) return
-    logger.info({ guildId, channelId, fields: Object.keys(settings) }, 'scene settings updated')
-    return reply.send({
-      effective: await store.effective(guildId, channelId),
-      override: settings,
-    })
+    const outcome = await setScene(deps, guildId, channelId, req.body)
+    if (outcome.kind === 'write-failed') return writeFailed(reply, outcome)
+    return reply.send({ effective: outcome.effective, override: outcome.override })
   })
 
   app.delete('/v1/worlds/:guildId/scenes/:channelId', async (req, reply) => {
@@ -218,8 +190,8 @@ export function registerSettingsRoutes(
     if (!isSnowflake(guildId) || !isSnowflake(channelId)) {
       return reply.status(400).send({ error: 'invalid_id' })
     }
-    if (!(await persisted(reply, () => store.clearScene(guildId, channelId)))) return
-    logger.info({ guildId, channelId }, 'scene settings cleared — inherits world defaults')
+    const outcome = await clearScene(deps, guildId, channelId)
+    if (outcome.kind === 'write-failed') return writeFailed(reply, outcome)
     return reply.status(204).send()
   })
 
@@ -230,11 +202,9 @@ export function registerSettingsRoutes(
     const body = req.body as { grants?: unknown } | undefined
     const raw = Array.isArray(body) ? body : body?.grants
     if (!Array.isArray(raw)) return reply.status(400).send({ error: 'grants_array_required' })
-    // The store normalizes — malformed entries are dropped, not stored.
-    if (!(await persisted(reply, () => store.setGrants(guildId, raw as AccessGrant[])))) return
-    const world = await store.world(guildId)
-    logger.info({ guildId, count: world?.grants?.length ?? 0 }, 'access grants replaced')
-    return reply.send({ grants: world?.grants ?? [] })
+    const outcome = await replaceGrants(deps, guildId, raw)
+    if (outcome.kind === 'write-failed') return writeFailed(reply, outcome)
+    return reply.send({ grants: outcome.grants })
   })
 
   app.put('/v1/settings/import', async (req, reply) => {
@@ -242,14 +212,8 @@ export function registerSettingsRoutes(
     if (!req.body || typeof req.body !== 'object') {
       return reply.status(400).send({ error: 'invalid_document' })
     }
-    // Normalize before storing: this is an uploaded file, so it is the least
-    // trusted input the container takes. Unknown keys, non-snowflake ids and
-    // malformed grants are dropped rather than rejected — a partially
-    // hand-edited file should still import what it got right.
-    const parsed = parseSettingsFile(req.body)
-    if (!(await persisted(reply, () => store.replaceAll(parsed)))) return
-    const worldCount = Object.keys(parsed.worlds).length
-    logger.info({ worlds: worldCount }, 'settings document imported')
-    return reply.send({ worlds: worldCount })
+    const outcome = await importSettings(deps, req.body)
+    if (outcome.kind === 'write-failed') return writeFailed(reply, outcome)
+    return reply.send({ worlds: outcome.worlds })
   })
 }

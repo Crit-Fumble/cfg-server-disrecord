@@ -27,7 +27,7 @@
  */
 
 import type { FastifyInstance } from 'fastify'
-import type { RecordingService } from '@/services/recording/recording-service.js'
+import { listGuilds, readDiagnostics, type BotDeps } from '@/controllers/bot/bot.js'
 import { DASHBOARD_HTML } from '@/views/dashboard-html.js'
 
 /**
@@ -38,10 +38,10 @@ import { DASHBOARD_HTML } from '@/views/dashboard-html.js'
  * names, which is not something to hand out unauthenticated just because a
  * browser asked.
  */
-export function registerDashboard(app: FastifyInstance, service: RecordingService): void {
+export function registerDashboard(app: FastifyInstance, deps: BotDeps): void {
   app.get('/', async (_req, reply) => reply.type('text/html; charset=utf-8').send(DASHBOARD_HTML))
 
-  app.get('/v1/guilds', async () => ({ guilds: service.listGuilds() }))
+  app.get('/v1/guilds', async () => listGuilds(deps))
 
-  app.get('/v1/diagnostics', async () => service.diagnostics())
+  app.get('/v1/diagnostics', async () => readDiagnostics(deps))
 }
