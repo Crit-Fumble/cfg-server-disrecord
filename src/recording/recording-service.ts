@@ -22,7 +22,7 @@ import { ChannelOutsideGuildError, resolveSessionChannels } from '@/discord/sess
 import type { Client } from 'discord.js'
 import type { OutputSink } from '@/recording/output-sink.js'
 import type { StandaloneConfig } from '@/config/standalone.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 export { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError }
 

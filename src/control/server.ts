@@ -37,7 +37,7 @@ import { registerSettingsRoutes } from '@/settings/settings-routes.js'
 import type { SettingsStore } from '@/settings/settings-store.js'
 import type { RecordingService } from '@/recording/recording-service.js'
 import type { ControlAuthResult } from '@/control/auth.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /** Requests per client address per minute, far above what core-server sends a worker. */
 export const CONTROL_REQUESTS_PER_MINUTE = 300

@@ -9,7 +9,7 @@
 import { mkdtemp, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openLogFileDestination } from '@/log-file-destination.js'
+import { openLogFileDestination } from '@/clients/logger/file-destination.js'
 
 const ENV_KEYS = [
   'OUTPUT_DIR',

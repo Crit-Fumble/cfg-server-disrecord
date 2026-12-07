@@ -14,7 +14,7 @@
 
 import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/client.js'
 import type { DeepgramWord } from '@/types/deepgram.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /** Deepgram expects PCM at this sample rate (matches Discord Opus output). */
 export const OPUS_SAMPLE_RATE = 48_000

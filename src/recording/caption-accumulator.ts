@@ -39,7 +39,7 @@
  */
 
 import type { CaptionEntry } from '@/types/captions.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /**
  * Fail-safe ceiling on retained utterances. See the class doc for the

@@ -76,7 +76,7 @@ import { CaptionAccumulator } from '@/recording/caption-accumulator.js'
 import type { CoreServerClient, RecordingEndReason } from '@/phone-home/core-client.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import type { OutputSink } from '@/recording/output-sink.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /**
  * Periodic CT billing tick cadence. 15 min matches core-server's uptime-tick

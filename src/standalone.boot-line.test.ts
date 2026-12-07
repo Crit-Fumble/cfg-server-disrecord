@@ -9,7 +9,7 @@
  */
 
 const mockInfo = jest.fn()
-jest.mock('@/logger.js', () => {
+jest.mock('@/clients/logger/logger.js', () => {
   const log = { info: (...args: unknown[]) => mockInfo(...args), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), child: () => log }
   return { logger: log }
 })

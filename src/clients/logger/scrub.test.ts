@@ -1,11 +1,11 @@
 /**
- * The worker's log never holds a Discord webhook token or a caption's words (log-scrub.ts). discord.js puts the
+ * The worker's log never holds a Discord webhook token or a caption's words (scrub.ts). discord.js puts the
  * request's URL and body on every API error; a webhook URL carries the webhook's token and a caption's body is
  * what someone said.
  */
 import pino from 'pino'
-import { scrubbedErrSerializer, scrubWebhookTokens } from '@/log-scrub.js'
-import { logger } from '@/logger.js'
+import { scrubbedErrSerializer, scrubWebhookTokens } from '@/clients/logger/scrub.js'
+import { logger } from '@/clients/logger/logger.js'
 
 // Built at runtime so the source never holds a credential-shaped URL for gitleaks to flag.
 const TOKEN = ['uYyzOY', 'x7T65MLDtn', 'ab'.repeat(26)].join('-')

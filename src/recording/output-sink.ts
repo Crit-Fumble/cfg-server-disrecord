@@ -17,7 +17,7 @@ import { basename, join } from 'node:path'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import type { ObjectStorageConfig } from '@/config/standalone.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 export interface RecordingMeta {
   guildId: string

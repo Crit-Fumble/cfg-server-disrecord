@@ -37,7 +37,7 @@
  */
 
 import { DEFAULT_DISCORD_API_BASE } from '@/config/discord-endpoints.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 export interface InteractionDelivery {
   /** `gateway` — clicks reach us. `http` — they go to `endpointUrl` instead. */

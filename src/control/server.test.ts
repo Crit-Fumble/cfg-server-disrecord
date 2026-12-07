@@ -10,7 +10,7 @@ import { createControlAuthenticator } from '@/control/auth.js'
 import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/recording/recording-service.js'
 import type { RecordingService } from '@/recording/recording-service.js'
 import { VoiceJoinError } from '@/gateway/voice-capture.js'
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 
 /** Minimal RecordingService stand-in. */

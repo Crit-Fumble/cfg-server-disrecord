@@ -7,7 +7,7 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { logger as rootLogger } from '@/logger.js'
+import { logger as rootLogger } from '@/clients/logger/logger.js'
 
 const logger = rootLogger.child({ module: 'ffmpeg' })
 const execFileAsync = promisify(execFile)

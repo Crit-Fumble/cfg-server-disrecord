@@ -3,11 +3,11 @@
  *
  * Writes to stdout always, and additionally to a file on the mounted output
  * volume when one can be opened — worker containers are AutoRemove, so stdout
- * alone does not survive the container (see log-file-destination.ts).
+ * alone does not survive the container (see file-destination.ts).
  */
 import pino from 'pino'
-import { openLogFileDestination } from '@/log-file-destination.js'
-import { scrubbedErrSerializer } from '@/log-scrub.js'
+import { openLogFileDestination } from '@/clients/logger/file-destination.js'
+import { scrubbedErrSerializer } from '@/clients/logger/scrub.js'
 import { loggerConfig } from '@/config/logging.js'
 
 const { level, mode } = loggerConfig()

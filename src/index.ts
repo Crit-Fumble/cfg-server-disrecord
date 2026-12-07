@@ -12,7 +12,7 @@
  * The Docker default CMD is `serve`.
  */
 
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 
 async function main(): Promise<void> {
   const mode = (process.argv[2] ?? 'serve').toLowerCase()

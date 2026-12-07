@@ -11,7 +11,7 @@ import { startControlServer } from '@/control/server.js'
 import { assertOpenSurfaceBindIsSafe } from '@/control/dashboard.js'
 import { createControlAuthenticator } from '@/control/auth.js'
 import type { RecordingService } from '@/recording/recording-service.js'
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 
 const GUILDS = [

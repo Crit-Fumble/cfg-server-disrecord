@@ -15,7 +15,7 @@ import { findPausesFromSilenceDetect } from '@/recording/audio-splitter.js'
 import type { RecordingResult } from '@/recording/pcm-capture.js'
 import type { CaptionEntry } from '@/types/captions.js'
 import type { OutputSink, RecordingMeta } from '@/recording/output-sink.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 import { logScratchUsageBeforeMix } from '@/recording/scratch-telemetry.js'
 
 /** Silence longer than this at the start/end of the mix is trimmed to a 1s buffer. */

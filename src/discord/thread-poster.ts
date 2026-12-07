@@ -28,7 +28,7 @@ import {
 import { generateVtt } from '@/utils/vtt-generator.js'
 import type { CaptionEntry } from '@/types/captions.js'
 import type { PostProcessResult } from '@/recording/post-process.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /**
  * Pick the next free thread name in the `base` / `base N` family.

@@ -26,7 +26,7 @@ import {
   type Interaction,
 } from 'discord.js'
 import type { DiscordRest } from '@/discord/discord-rest.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 import type { PersistentConsentStatus } from '@/consent/consent-store.js'
 
 type ConsentListener = (userId: string) => void

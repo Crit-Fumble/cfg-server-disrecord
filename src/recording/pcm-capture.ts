@@ -28,7 +28,7 @@ import {
   type SilencePadState,
 } from '@/utils/pcm-silence-pad.js'
 import type { ConsentManager } from '@/consent/consent-manager.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /** Per-speaker in-memory PCM cap. 20 MB ≈ 210 s of 48 kHz mono s16le. */
 const MAX_PER_SPEAKER_BYTES = 20 * 1024 * 1024

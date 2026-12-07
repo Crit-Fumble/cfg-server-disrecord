@@ -23,7 +23,7 @@
  * then waits for SIGTERM/SIGINT, stops every active recording, and exits.
  */
 
-import { logger as rootLogger } from '@/logger.js'
+import { logger as rootLogger } from '@/clients/logger/logger.js'
 import { resolveStandaloneConfig, type StandaloneConfig } from '@/config/standalone.js'
 import { startGateway, stopGateway } from '@/gateway/discord-gateway.js'
 import { RecordingService } from '@/recording/recording-service.js'

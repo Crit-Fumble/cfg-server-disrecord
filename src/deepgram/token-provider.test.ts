@@ -4,7 +4,7 @@
  */
 import { buildDeepgramTokenProvider } from '@/deepgram/token-provider.js'
 import type { CoreServerClient } from '@/phone-home/core-client.js'
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 
 /** A CoreServerClient stub — only fetchDeepgramToken is exercised here. */
 function fakeCore(token: Awaited<ReturnType<CoreServerClient['fetchDeepgramToken']>>): CoreServerClient {

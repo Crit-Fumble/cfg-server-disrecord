@@ -6,7 +6,7 @@
  */
 import { CoreServerClient } from '@/phone-home/core-client.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 
 const HOSTED: CfgHostedConfig = {
   coreServerUrl: 'http://core:3001',

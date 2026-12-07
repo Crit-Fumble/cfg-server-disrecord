@@ -14,7 +14,7 @@
  */
 
 import { once } from 'node:events'
-import { logger as rootLogger } from '@/logger.js'
+import { logger as rootLogger } from '@/clients/logger/logger.js'
 
 const logger = rootLogger.child({ module: 'ring-buffer' })
 

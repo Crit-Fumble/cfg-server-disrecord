@@ -29,7 +29,7 @@ import { open, stat, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildFfmpegArgs, runFfmpeg } from '@/recording/ffmpeg.js'
 import { PCM_BYTES_PER_MS } from '@/utils/pcm-silence-pad.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /** One speaker chunk file and its current on-disk byte length. */
 export interface FileSpan {

@@ -10,7 +10,7 @@
 
 import { CaptionAccumulator, DEFAULT_MAX_CAPTIONS } from '@/recording/caption-accumulator.js'
 import { generateVtt } from '@/utils/vtt-generator.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 function stubLogger(): Logger & { warnings: unknown[][] } {
   const warnings: unknown[][] = []

@@ -40,7 +40,7 @@
  */
 
 import type { CfgHostedConfig } from '@/config/standalone.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /**
  * The per-session policy core serves at recording start: the consent set and

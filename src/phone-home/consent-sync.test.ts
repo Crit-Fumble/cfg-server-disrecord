@@ -3,7 +3,7 @@
  * pushed updates. Idempotency is delegated to ConsentManager.apply*.
  */
 import { ConsentSync } from '@/phone-home/consent-sync.js'
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 
 interface FakeConsent {
   applyConsent: jest.Mock

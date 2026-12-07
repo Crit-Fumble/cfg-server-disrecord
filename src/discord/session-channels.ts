@@ -30,7 +30,7 @@
  */
 
 import type { DiscordRest } from '@/discord/discord-rest.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 export type SessionChannelKind = 'text channel' | 'thread'
 

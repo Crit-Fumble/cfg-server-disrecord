@@ -15,7 +15,7 @@
  * commands (e.g. ReSesh) drives the container over this same API.
  */
 
-import { logger } from '@/logger.js'
+import { logger } from '@/clients/logger/logger.js'
 import { controlTarget, startRequest } from '@/config/cli.js'
 
 async function controlFetch(path: string, init: RequestInit = {}): Promise<Response> {

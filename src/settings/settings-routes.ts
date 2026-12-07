@@ -67,7 +67,7 @@ import {
   type AccessGrant,
   type SettingsStore,
 } from '@/settings/settings-store.js'
-import type { Logger } from '@/logger.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 export interface SettingsRoutesOptions {
   /**
