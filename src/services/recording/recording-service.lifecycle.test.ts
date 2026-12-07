@@ -35,13 +35,9 @@ jest.mock('@/services/recording/session-controller.js', () => ({
   }),
 }))
 
-import {
-  RecordingService,
-  ChannelOutsideGuildError,
-  GuildConflictError,
-  SessionNotFoundError,
-  parseScheduledEndAt,
-} from '@/services/recording/recording-service.js'
+import { RecordingService, parseScheduledEndAt } from '@/services/recording/recording-service.js'
+import { GuildConflictError, SessionNotFoundError } from '@/services/recording/session-registry.js'
+import { ChannelOutsideGuildError } from '@/services/discord/session-channels.js'
 import { DiscordAPIError, HTTPError } from 'discord.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 

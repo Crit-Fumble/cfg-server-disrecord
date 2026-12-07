@@ -24,8 +24,6 @@ import type { OutputSink } from '@/clients/output-sink.js'
 import type { StandaloneConfig } from '@/config/standalone.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
-export { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError }
-
 export interface StartRecordingRequest {
   guildId: string
   voiceChannelId: string

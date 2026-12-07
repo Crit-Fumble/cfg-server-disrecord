@@ -24,7 +24,7 @@
  */
 
 import { logger as rootLogger } from '@/clients/logger/logger.js'
-import { resolveStandaloneConfig, type StandaloneConfig } from '@/config/standalone.js'
+import type { StandaloneConfig } from '@/config/standalone.js'
 import { startGateway, stopGateway } from '@/clients/discord/gateway.js'
 import { RecordingService } from '@/services/recording/recording-service.js'
 import { LocalDirSink, ObjectStorageSink, type OutputSink } from '@/clients/output-sink.js'
@@ -127,6 +127,3 @@ export async function startStandalone(config: StandaloneConfig): Promise<void> {
   await stopGateway(client, rootLogger.child({ module: 'gateway' }))
   logger.info('serve mode stopped cleanly')
 }
-
-// Re-export for the `serve` argv branch in index.ts.
-export { resolveStandaloneConfig }
