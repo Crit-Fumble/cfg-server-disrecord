@@ -88,37 +88,21 @@ export class SessionRunner {
     this.logger = params.logger
     this.captions = new CaptionAccumulator({ logger: this.logger })
     this.thread = new RecordingThread({ p: params, redactedSpeakerIds: () => this.redactedSpeakerIds() })
+    // Each part declares the fields of the runner's params it reads, and takes the callbacks it needs from the runner.
     this.sessionEnd = new SessionEnd({
-      recordingId: params.recordingId,
-      client: params.client,
-      rest: params.rest,
-      voiceChannelId: params.voiceChannelId,
-      textChannelId: params.textChannelId,
+      ...params,
       buttonKey: params.cfg?.installationId ?? params.recordingId,
-      invokerUserId: params.invokerUserId,
-      scheduledEndAt: params.scheduledEndAt,
-      timings: params.timings,
       threadId: () => this.thread.id,
       status: () => this.status,
       stop: (reason) => void this.stop(reason),
-      logger: params.logger,
     })
-    this.captionThread = new CaptionThread({
-      recordingId: params.recordingId,
-      rest: params.rest,
-      textChannelId: params.textChannelId,
-      threadId: () => this.thread.id,
-      logger: params.logger,
-    })
+    this.captionThread = new CaptionThread({ ...params, threadId: () => this.thread.id })
     this.billing = new BillingClock({
-      recordingId: params.recordingId,
-      cfg: params.cfg,
-      core: params.core,
+      ...params,
       notify: (content) => this.captionThread.postBotMessage(content),
       stop: (reason) => void this.stop(reason),
-      logger: params.logger,
     })
-    this.presence = new RecordingPresence({ recordingId: params.recordingId, client: params.client, logger: params.logger })
+    this.presence = new RecordingPresence(params)
   }
 
   /** Build the pipeline, join voice, and post the initial consent prompt. */
