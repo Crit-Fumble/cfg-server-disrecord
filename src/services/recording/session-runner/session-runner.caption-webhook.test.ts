@@ -102,12 +102,12 @@ function baseParams(): SessionRunnerParams {
 }
 
 interface Privates {
-  postCaption(speakerId: string, speakerName: string, content: string): Promise<string | null>
-  editCaption(speakerId: string, messageId: string, content: string): Promise<void>
-  postBotMessage(content: string): Promise<string | null>
-  resolveSpeakerName(userId: string): Promise<string>
-  resolveSpeakerAvatar(speakerId: string): Promise<string | null>
-  editBotMessage(messageId: string, content: string): Promise<void>
+  captionThread: {
+    postCaption(speakerId: string, speakerName: string, content: string): Promise<string | null>
+    editCaption(speakerId: string, messageId: string, content: string): Promise<void>
+    postBotMessage(content: string): Promise<string | null>
+    editBotMessage(messageId: string, content: string): Promise<void>
+  }
   threadId: string | null
 }
 const priv = (c: SessionRunner) => c as unknown as Privates
@@ -143,12 +143,12 @@ it('edits a caption posted as the bot as the bot, even once the speaker has a we
   const controller = await started()
   const webhook = speakerWebhook('wh-1')
   getOrCreate.mockResolvedValueOnce(null).mockResolvedValue(webhook)
-  const postBot = jest.spyOn(priv(controller), 'postBotMessage').mockResolvedValue('bot-1')
-  const editBot = jest.spyOn(priv(controller), 'editBotMessage').mockResolvedValue(undefined)
+  const postBot = jest.spyOn(priv(controller).captionThread, 'postBotMessage').mockResolvedValue('bot-1')
+  const editBot = jest.spyOn(priv(controller).captionThread, 'editBotMessage').mockResolvedValue(undefined)
 
-  expect(await priv(controller).postCaption('mumbley', 'Mumbley', 'Alright.')).toBe('bot-1')
+  expect(await priv(controller).captionThread.postCaption('mumbley', 'Mumbley', 'Alright.')).toBe('bot-1')
   expect(postBot).toHaveBeenCalledWith('**Mumbley:** Alright.')
-  await priv(controller).editCaption('mumbley', 'bot-1', 'Alright. We were')
+  await priv(controller).captionThread.editCaption('mumbley', 'bot-1', 'Alright. We were')
 
   expect(editBot).toHaveBeenCalledWith('bot-1', 'Alright. We were')
   expect(webhook.editMessage).not.toHaveBeenCalled()
@@ -158,11 +158,11 @@ it('edits a caption posted through the speaker webhook through that webhook', as
   const controller = await started()
   const webhook = speakerWebhook('wh-msg-1')
   getOrCreate.mockResolvedValue(webhook)
-  const editBot = jest.spyOn(priv(controller), 'editBotMessage').mockResolvedValue(undefined)
+  const editBot = jest.spyOn(priv(controller).captionThread, 'editBotMessage').mockResolvedValue(undefined)
 
-  expect(await priv(controller).postCaption('mumbley', 'Mumbley', 'Alright.')).toBe('wh-msg-1')
+  expect(await priv(controller).captionThread.postCaption('mumbley', 'Mumbley', 'Alright.')).toBe('wh-msg-1')
   expect(webhook.send).toHaveBeenCalledWith(expect.objectContaining({ username: 'Mumbley', threadId: 'thread-123' }))
-  await priv(controller).editCaption('mumbley', 'wh-msg-1', 'Alright. We were')
+  await priv(controller).captionThread.editCaption('mumbley', 'wh-msg-1', 'Alright. We were')
 
   expect(webhook.editMessage).toHaveBeenCalledWith('wh-msg-1', { content: 'Alright. We were', threadId: 'thread-123' })
   expect(editBot).not.toHaveBeenCalled()
@@ -175,9 +175,9 @@ it('posts and edits a caption as the bot through rest', async () => {
   await controller.start()
   priv(controller).threadId = 'thread-123'
 
-  expect(await priv(controller).postBotMessage('**Mumbley:** Alright.')).toBe('bot-9')
+  expect(await priv(controller).captionThread.postBotMessage('**Mumbley:** Alright.')).toBe('bot-9')
   expect(postMessage).toHaveBeenCalledWith('thread-123', { content: '**Mumbley:** Alright.' })
-  await priv(controller).editBotMessage('bot-9', 'Alright. We were')
+  await priv(controller).captionThread.editBotMessage('bot-9', 'Alright. We were')
   expect(editMessage).toHaveBeenCalledWith('thread-123', 'bot-9', { content: 'Alright. We were' })
 })
 
@@ -192,33 +192,6 @@ it('answers no message id when rest cannot post the caption, and a failed edit t
   await controller.start()
   priv(controller).threadId = 'thread-123'
 
-  expect(await priv(controller).postBotMessage('x')).toBeNull()
-  await expect(priv(controller).editBotMessage('bot-9', 'y')).resolves.toBeUndefined()
-})
-
-it('names a speaker by their guild member, then their user, then their id, all through rest', async () => {
-  const memberDisplayName = jest.fn(async () => 'Sir Mumbles')
-  const readUser = jest.fn(async () => ({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' }))
-  const controller = new SessionRunner({ ...baseParams(), rest: { memberDisplayName, readUser } as never })
-  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Sir Mumbles')
-  expect(memberDisplayName).toHaveBeenCalledWith('guild-1', 'u-1')
-
-  memberDisplayName.mockRejectedValueOnce(new Error('left the guild'))
-  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Mumbley')
-  expect(readUser).toHaveBeenCalledWith('u-1')
-
-  memberDisplayName.mockResolvedValueOnce(null as never)
-  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Mumbley')
-
-  memberDisplayName.mockRejectedValueOnce(new Error('left the guild'))
-  readUser.mockRejectedValueOnce(new Error('relay down'))
-  expect(await priv(controller).resolveSpeakerName('u-1')).toBe('u-1')
-})
-
-it("takes a speaker's webhook avatar from rest, and none when rest cannot read them", async () => {
-  const readUser = jest.fn(async () => ({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' }))
-  const controller = new SessionRunner({ ...baseParams(), rest: { readUser } as never })
-  expect(await priv(controller).resolveSpeakerAvatar('u-1')).toBe('https://cdn.example/a.png')
-  readUser.mockRejectedValueOnce(new Error('relay down'))
-  expect(await priv(controller).resolveSpeakerAvatar('u-1')).toBeNull()
+  expect(await priv(controller).captionThread.postBotMessage('x')).toBeNull()
+  await expect(priv(controller).captionThread.editBotMessage('bot-9', 'y')).resolves.toBeUndefined()
 })

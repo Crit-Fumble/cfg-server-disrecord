@@ -111,11 +111,13 @@ function baseParams(): SessionRunnerParams {
 }
 
 interface Privates {
-  postFinalCaption(event: unknown): void
-  postCaption(speakerId: string, speakerName: string, content: string): Promise<string | null>
-  editCaption(speakerId: string, messageId: string, content: string): Promise<void>
+  captionThread: {
+    postFinal(event: unknown): void
+    postCaption(speakerId: string, speakerName: string, content: string): Promise<string | null>
+    editCaption(speakerId: string, messageId: string, content: string): Promise<void>
+    speakerOpQueue: Map<string, Promise<void>>
+  }
   threadId: string | null
-  speakerOpQueue: Map<string, Promise<void>>
 }
 const priv = (c: SessionRunner) => c as unknown as Privates
 
@@ -125,7 +127,7 @@ function finalEvent(speakerId: string, transcript: string, speakerName = 'GM') {
 
 /** Let every queued per-speaker op settle. */
 async function drain(c: SessionRunner): Promise<void> {
-  await Promise.all(Array.from(priv(c).speakerOpQueue.values()))
+  await Promise.all(Array.from(priv(c).captionThread.speakerOpQueue.values()))
   await Promise.resolve()
 }
 
@@ -142,11 +144,11 @@ async function makeController(): Promise<{
   const edits: Array<{ id: string; content: string }> = []
   let n = 0
 
-  jest.spyOn(priv(controller), 'postCaption').mockImplementation(async (_s, _n2, content) => {
+  jest.spyOn(priv(controller).captionThread, 'postCaption').mockImplementation(async (_s, _n2, content) => {
     posts.push(content)
     return `msg-${++n}`
   })
-  jest.spyOn(priv(controller), 'editCaption').mockImplementation(async (_s, id, content) => {
+  jest.spyOn(priv(controller).captionThread, 'editCaption').mockImplementation(async (_s, id, content) => {
     edits.push({ id, content })
   })
 
@@ -161,7 +163,7 @@ describe('consecutive finals from one speaker', () => {
     const { controller, posts, edits } = await makeController()
 
     for (let i = 1; i <= 30; i++) {
-      priv(controller).postFinalCaption(finalEvent('gm', `sentence ${i}.`))
+      priv(controller).captionThread.postFinal(finalEvent('gm', `sentence ${i}.`))
       await drain(controller)
     }
 
@@ -172,9 +174,9 @@ describe('consecutive finals from one speaker', () => {
   it('accumulate the text rather than replacing it', async () => {
     const { controller, edits } = await makeController()
 
-    priv(controller).postFinalCaption(finalEvent('gm', 'The door creaks open.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'The door creaks open.'))
     await drain(controller)
-    priv(controller).postFinalCaption(finalEvent('gm', 'Inside, torchlight flickers.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'Inside, torchlight flickers.'))
     await drain(controller)
 
     expect(edits.at(-1)?.content).toBe('The door creaks open. Inside, torchlight flickers.')
@@ -185,13 +187,13 @@ describe('paragraph close conditions', () => {
   it('another speaker posting closes the paragraph', async () => {
     const { controller, posts } = await makeController()
 
-    priv(controller).postFinalCaption(finalEvent('gm', 'You enter the hall.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'You enter the hall.'))
     await drain(controller)
-    priv(controller).postFinalCaption(finalEvent('player', 'I draw my sword.', 'Player'))
+    priv(controller).captionThread.postFinal(finalEvent('player', 'I draw my sword.', 'Player'))
     await drain(controller)
     // The GM speaking again must NOT append to a message that is no longer
     // last in the thread — that would render text out of order.
-    priv(controller).postFinalCaption(finalEvent('gm', 'Roll initiative.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'Roll initiative.'))
     await drain(controller)
 
     expect(posts).toEqual(['You enter the hall.', 'I draw my sword.', 'Roll initiative.'])
@@ -202,7 +204,7 @@ describe('paragraph close conditions', () => {
     const chunk = 'x'.repeat(300)
 
     for (let i = 0; i < 10; i++) {
-      priv(controller).postFinalCaption(finalEvent('gm', chunk))
+      priv(controller).captionThread.postFinal(finalEvent('gm', chunk))
       await drain(controller)
     }
 
@@ -216,12 +218,12 @@ describe('paragraph close conditions', () => {
     try {
       const { controller, posts } = await makeController()
 
-      priv(controller).postFinalCaption(finalEvent('gm', 'We break for snacks.'))
+      priv(controller).captionThread.postFinal(finalEvent('gm', 'We break for snacks.'))
       await drain(controller)
 
       jest.advanceTimersByTime(120_000)
 
-      priv(controller).postFinalCaption(finalEvent('gm', 'Back to the dungeon.'))
+      priv(controller).captionThread.postFinal(finalEvent('gm', 'Back to the dungeon.'))
       await drain(controller)
 
       expect(posts).toEqual(['We break for snacks.', 'Back to the dungeon.'])
@@ -235,11 +237,11 @@ describe('a pause closes every open paragraph', () => {
   it('starts a new message for speech after Resume', async () => {
     const { controller, posts, edits } = await makeController()
 
-    priv(controller).postFinalCaption(finalEvent('gm', 'We pick up at the gate.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'We pick up at the gate.'))
     await drain(controller)
     controller.pause()
     controller.resume()
-    priv(controller).postFinalCaption(finalEvent('gm', 'The guard turns.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'The guard turns.'))
     await drain(controller)
 
     expect(posts).toEqual(['We pick up at the gate.', 'The guard turns.'])
@@ -249,13 +251,13 @@ describe('a pause closes every open paragraph', () => {
   it('settles a caption already in flight in the old message', async () => {
     const { controller, posts, edits } = await makeController()
 
-    priv(controller).postFinalCaption(finalEvent('gm', 'The door creaks open.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'The door creaks open.'))
     await drain(controller)
     // Queued but not yet run when the pause lands.
-    priv(controller).postFinalCaption(finalEvent('gm', 'Inside, torchlight flickers.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'Inside, torchlight flickers.'))
     controller.pause()
     controller.resume()
-    priv(controller).postFinalCaption(finalEvent('gm', 'A figure stirs.'))
+    priv(controller).captionThread.postFinal(finalEvent('gm', 'A figure stirs.'))
     await drain(controller)
 
     expect(posts).toEqual(['The door creaks open.', 'A figure stirs.'])

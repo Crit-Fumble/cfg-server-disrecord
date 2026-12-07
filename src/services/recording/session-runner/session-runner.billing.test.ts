@@ -149,7 +149,7 @@ type Privates = {
     transcriptionBilled: boolean
     transcriptionDelivered: boolean
   }
-  postBotMessage(content: string): Promise<string | null>
+  captionThread: { postBotMessage(content: string): Promise<string | null> }
   threadId: string | null
 }
 function priv(c: SessionRunner): Privates {
@@ -167,7 +167,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     // Wire a thread so the user-facing message has somewhere to land.
     priv(controller).threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
-    const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
+    const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
     await priv(controller).billing.postTicks(15, false)
 
@@ -182,7 +182,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const controller = new SessionRunner(baseParams(core, HOSTED))
     priv(controller).threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
-    const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
+    const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
     // First 402: the periodic tick. Second 402: e.g. the in-flight stop's
     // own final tick. The once-flag must collapse these to a single stop +
@@ -199,7 +199,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const controller = new SessionRunner(baseParams(core, HOSTED))
     priv(controller).threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
-    const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
+    const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
     await priv(controller).billing.postTicks(15, false)
 
@@ -217,7 +217,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     priv(controller).billing.transcriptionBilled = true
     priv(controller).billing.transcriptionDelivered = true
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
-    const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
+    const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
     await priv(controller).billing.postTicks(15, false)
 
