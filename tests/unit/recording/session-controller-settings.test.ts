@@ -36,7 +36,7 @@ jest.mock('@/recording/recording-session.js', () => ({
   }),
 }))
 
-jest.mock('@/deepgram/index.js', () => ({ buildDeepgramTokenProvider: jest.fn(() => null) }))
+jest.mock('@/deepgram/token-provider.js', () => ({ buildDeepgramTokenProvider: jest.fn(() => null) }))
 
 jest.mock('@/discord/speaker-webhook.js', () => ({
   SpeakerWebhookManager: jest.fn().mockImplementation(() => ({

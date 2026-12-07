@@ -418,3 +418,15 @@ export class DeepgramStreamingClient extends EventEmitter {
     process.off('SIGTERM', this.signalHandler)
   }
 }
+
+/**
+ * Create a new Deepgram streaming client. One per speaker per session. The
+ * `tokenProvider` resolves the credential at connect time — see
+ * `buildDeepgramTokenProvider`.
+ */
+export function createDeepgramStream(
+  tokenProvider: DeepgramTokenProvider,
+  options?: DeepgramStreamOptions,
+): DeepgramStreamingClient {
+  return new DeepgramStreamingClient(tokenProvider, options)
+}

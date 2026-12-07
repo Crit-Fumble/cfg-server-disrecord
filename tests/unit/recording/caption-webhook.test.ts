@@ -30,7 +30,7 @@ jest.mock('@/recording/recording-session.js', () => ({
   })),
 }))
 
-jest.mock('@/deepgram/index.js', () => ({
+jest.mock('@/deepgram/token-provider.js', () => ({
   buildDeepgramTokenProvider: jest.fn(() => null),
 }))
 

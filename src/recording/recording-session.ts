@@ -12,7 +12,7 @@
  * class's onSpeakerStart/onSpeakerData/onSpeakerEnd methods.
  */
 
-import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/index.js'
+import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/client.js'
 import type { DeepgramWord } from '@/deepgram/types.js'
 import type { Logger } from '@/logger.js'
 
