@@ -1,8 +1,43 @@
+/** The finished recording: mixed and stored at stop, then posted into the recording thread. */
 import { postRecording, tempDirOf } from '@/services/discord/thread-poster.js'
+import { processRecording, type PostProcessResult } from '@/services/recording/post-process.js'
 import { reportThread } from '@/services/recording/session-runner/reports.js'
 import { DEFAULT_DISCORD_WEB_BASE, messageLink } from '@/config/discord-endpoints.js'
-import type { PostProcessResult } from '@/services/recording/post-process.js'
+import type { PcmCapture } from '@/services/recording/pcm-capture.js'
+import type { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
 import type { SessionRunnerParams } from '@/services/recording/session-runner/params.js'
+
+/** What the stop hands the mix. */
+export interface MixInput {
+  startedAt: number
+  pcmCapture: PcmCapture
+  /** The session's transcript record, written out as the VTT. */
+  captions: CaptionAccumulator
+  /** Speakers who never consented, read when the mix runs. */
+  redactedSpeakerIds: () => Set<string>
+}
+
+/** Mix the recording, trim it, write its VTT and store both through the sink. Null when nothing was recorded. */
+export function mixRecording(p: SessionRunnerParams, input: MixInput): Promise<PostProcessResult | null> {
+  const { pcmCapture, captions } = input
+  return processRecording(
+    p.recordingId,
+    pcmCapture.getResult(),
+    p.sink,
+    {
+      guildId: p.guildId,
+      voiceChannelId: p.voiceChannelId,
+      durationMs: Date.now() - input.startedAt,
+      speakerCount: pcmCapture.speakerCount,
+      transcription: p.transcription,
+    },
+    p.logger,
+    {
+      captions: captions.size > 0 ? captions.snapshot() : undefined,
+      redactedSpeakerIds: input.redactedSpeakerIds(),
+    },
+  )
+}
 
 /** Where the runner's recording goes: what start() set up for it. */
 export interface DeliverAt {

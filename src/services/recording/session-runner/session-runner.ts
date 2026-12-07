@@ -29,7 +29,7 @@ import { RecordingSession, type TranscriptFinalEvent } from '@/services/recordin
 import { buildDeepgramTokenProvider } from '@/clients/deepgram/token-provider.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
 import type { ConsentStore } from '@/clients/consent-store.js'
-import { processRecording, type PostProcessResult } from '@/services/recording/post-process.js'
+import type { PostProcessResult } from '@/services/recording/post-process.js'
 import { ChunkRecorder, type ChunkInfo } from '@/services/recording/chunk-recorder.js'
 import { postChunk } from '@/services/discord/thread-poster.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
@@ -41,7 +41,7 @@ import { CaptionThread } from '@/services/recording/session-runner/caption-threa
 import { speakerName } from '@/services/recording/session-runner/speakers.js'
 import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
 import { reportEnded, reportParticipants } from '@/services/recording/session-runner/reports.js'
-import { deliverRecording } from '@/services/recording/session-runner/deliver.js'
+import { deliverRecording, mixRecording } from '@/services/recording/session-runner/deliver.js'
 import { openConsent, openThread, readChannelSettings, seedConsent, voiceMemberIds } from '@/services/recording/session-runner/start.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
@@ -467,23 +467,12 @@ export class SessionRunner {
     // Stays undefined when nothing was mixed or post-processing threw.
     let durationMs: number | undefined
     try {
-      const result = await processRecording(
-        rid,
-        this.pcmCapture.getResult(),
-        this.params.sink,
-        {
-          guildId: this.guildId,
-          voiceChannelId: this.voiceChannelId,
-          durationMs: Date.now() - this.startedAt,
-          speakerCount: this.pcmCapture.speakerCount,
-          transcription: this.params.transcription,
-        },
-        this.logger,
-        {
-          captions: this.captions.size > 0 ? this.captions.snapshot() : undefined,
-          redactedSpeakerIds: this.redactedSpeakerIds(),
-        },
-      )
+      const result = await mixRecording(this.params, {
+        startedAt: this.startedAt,
+        pcmCapture: this.pcmCapture,
+        captions: this.captions,
+        redactedSpeakerIds: () => this.redactedSpeakerIds(),
+      })
       this.logger.info(
         {
           recordingId: rid,
