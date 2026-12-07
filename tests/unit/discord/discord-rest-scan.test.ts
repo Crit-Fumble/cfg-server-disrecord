@@ -10,8 +10,9 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { REPO_ROOT } from '@tests/helpers/repo-root.js'
 
-const SRC = join(__dirname, '../../../src')
+const SRC = join(REPO_ROOT, 'src')
 
 /** A call on a discord.js channel, thread, message, guild, member, user or webhook that asks Discord something. */
 const REST_CALL = new RegExp(
@@ -38,9 +39,14 @@ const ALLOWED: Record<string, RegExp> = {
   'recording/session-controller.ts': /^interaction\s*\./,
 }
 
+/** Every source file in src/; a test beside its source is not one. */
 function sources(dir = SRC): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? sources(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
+    e.isDirectory()
+      ? sources(join(dir, e.name))
+      : e.name.endsWith('.ts') && !e.name.endsWith('.test.ts')
+        ? [join(dir, e.name)]
+        : [],
   )
 }
 
