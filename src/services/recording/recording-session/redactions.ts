@@ -63,16 +63,29 @@ export class Redactions {
     this.inFlight.clear()
   }
 
-  /** Close the speaker's open turn now: one placeholder if audio arrived in it. */
-  async end(userId: string): Promise<void> {
+  /**
+   * Close the speaker's open turn now: one placeholder if audio arrived in it. Returns that placeholder's emit, or null
+   * when none is due, so the caller yields only when there is something to wait for.
+   */
+  end(userId: string): Promise<void> | null {
     const turn = this.inFlight.get(userId)
     this.inFlight.delete(userId)
-    if (turn?.sawData) await this.emitIfDistinct(userId, turn.startSec, this.params.nowSec())
+    return turn?.sawData ? this.emitIfDistinct(userId, turn.startSec, this.params.nowSec()) : null
   }
 
-  /** Close every open turn at the stop, and forget the runs. */
-  async endAll(): Promise<void> {
+  /**
+   * Close every open turn at the stop, and forget the runs. Returns the placeholders' emits, or null when no turn had
+   * audio, so the caller yields only when there is something to wait for.
+   */
+  endAll(): Promise<void> | null {
     const stopSec = this.params.nowSec()
+    if ([...this.inFlight.values()].some((turn) => turn.sawData)) return this.emitAll(stopSec)
+    this.inFlight.clear()
+    this.lastEmitSec.clear()
+    return null
+  }
+
+  private async emitAll(stopSec: number): Promise<void> {
     for (const [userId, turn] of this.inFlight) {
       if (!turn.sawData) continue
       await this.emitIfDistinct(userId, turn.startSec, stopSec)

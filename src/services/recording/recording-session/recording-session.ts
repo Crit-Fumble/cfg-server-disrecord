@@ -243,7 +243,8 @@ export class RecordingSession {
 
   async onSpeakerEnd(userId: string): Promise<void> {
     if (this.paused) return
-    await this.redactions.end(userId)
+    const placeholder = this.redactions.end(userId)
+    if (placeholder) await placeholder
 
     // Keep the Deepgram WS open across silence — the keepalive frame holds
     // it open on Deepgram's side, and closing-then-reopening on a per-utterance
@@ -269,7 +270,8 @@ export class RecordingSession {
     if (this.consentedUserIds == null) return
     this.consentedUserIds.add(userId)
 
-    await this.redactions.end(userId)
+    const placeholder = this.redactions.end(userId)
+    if (placeholder) await placeholder
     const existing = this.speakerStreams.get(userId)
     if (existing && !existing.closed) return
     await this.onSpeakerStart(userId)
@@ -291,7 +293,8 @@ export class RecordingSession {
 
   /** Tear down all streams and flush any in-flight redacted turns. */
   async stop(): Promise<void> {
-    await this.redactions.endAll()
+    const placeholders = this.redactions.endAll()
+    if (placeholders) await placeholders
 
     // Clear any pending speech-end finalize timers — we're closing the
     // streams below anyway, and the Drain step below fires Finalize on
