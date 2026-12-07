@@ -12,7 +12,7 @@
  * lose access to the transcript and mp3 of a session they were recorded in.
  */
 
-import { ConsentManager } from '@/services/consent/consent-manager.js'
+import { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const TEXT = 'text-222'

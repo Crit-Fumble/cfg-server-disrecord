@@ -6,7 +6,7 @@
  *   - clients/discord/gateway.ts and services/voice/voice-capture/voice-capture.ts: the gateway and the voice connection
  *   - clients/discord/voice-channel.ts       the voice channel discord.js already holds
  *   - services/discord/thread-poster.ts      the MP3 uploads (owner, 2026-11-27)
- *   - consent-manager.ts and session-end.ts: answers to a button click, which only a self-hosted worker gets
+ *   - consent-manager/clicks.ts and session-end.ts: answers to a button click, which only a self-hosted worker gets
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -35,7 +35,7 @@ const ALLOWED: Record<string, RegExp> = {
   'services/discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,
   'clients/discord/gateway.ts': /./,
   'services/voice/voice-capture/voice-capture.ts': /./,
-  'services/consent/consent-manager.ts': /^interaction\s*\./,
+  'services/consent/consent-manager/clicks.ts': /^interaction\s*\./,
   'services/recording/session-runner/session-end.ts': /^interaction\s*\./,
 }
 

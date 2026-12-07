@@ -1,5 +1,5 @@
 /** One recording's consent: who said yes, remembered in self-host and bridged to core when CFG-hosted. */
-import { ConsentManager } from '@/services/consent/consent-manager.js'
+import { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { FileConsentStore, type ConsentStore } from '@/clients/consent-store.js'
 import type { SessionRunnerParams } from '@/services/recording/session-runner/params.js'

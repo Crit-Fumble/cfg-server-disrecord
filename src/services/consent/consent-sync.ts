@@ -25,7 +25,7 @@
  * branch to maintain here.
  */
 
-import type { ConsentManager } from '@/services/consent/consent-manager.js'
+import type { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 import type { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { Logger } from '@/clients/logger/logger.js'
 

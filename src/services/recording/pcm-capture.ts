@@ -7,7 +7,7 @@
  *
  * Split to stay under the 800-line cap:
  *   - silence padding         → pcm-silence-pad.ts
- *   - late-joiner consent flow → ../consent/consent-manager.ts
+ *   - late-joiner consent flow → ../consent/consent-manager/consent-manager.ts
  *
  * This file keeps the disk-write engine: per-speaker WriteStreams, chunk
  * rotation, ring-buffer backpressure, global cap enforcement.
@@ -27,7 +27,7 @@ import {
   PCM_BYTES_PER_MS,
   type SilencePadState,
 } from '@/utils/pcm-silence-pad.js'
-import type { ConsentManager } from '@/services/consent/consent-manager.js'
+import type { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 /** Per-speaker in-memory PCM cap. 20 MB ≈ 210 s of 48 kHz mono s16le. */

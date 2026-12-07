@@ -1,5 +1,5 @@
 /** The recording's private thread: made or reused at start, announced, and where the finished recording is posted. */
-import type { ConsentManager } from '@/services/consent/consent-manager.js'
+import type { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 import { createRecordingThread, postRecording, tempDirOf } from '@/services/discord/thread-poster.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
 import { reportParticipants, reportThread } from '@/services/recording/session-runner/reports.js'

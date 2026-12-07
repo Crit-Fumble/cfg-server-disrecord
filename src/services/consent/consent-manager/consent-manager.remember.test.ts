@@ -12,7 +12,7 @@
  * same behaviour, so these tests are the guard against the two drifting.
  */
 
-import { ConsentManager } from '@/services/consent/consent-manager.js'
+import { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const TEXT = 'text-222'

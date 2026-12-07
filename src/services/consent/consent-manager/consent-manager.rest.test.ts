@@ -8,7 +8,7 @@
  * is a fake, so what is pinned is what the manager asks of it.
  */
 
-import { ConsentManager } from '@/services/consent/consent-manager.js'
+import { ConsentManager } from '@/services/consent/consent-manager/consent-manager.js'
 
 const VOICE = 'voice-111'
 const TEXT = 'text-222'

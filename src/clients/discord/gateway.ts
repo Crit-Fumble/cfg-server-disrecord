@@ -10,7 +10,7 @@
  *
  * Intents — Guilds + GuildVoiceStates (join voice, receive frames) plus
  * GuildMembers (privileged, display-name resolution) and MessageContent /
- * GuildMessages. The latter two stay because `consent-manager.ts` still
+ * GuildMessages. The latter two stay because `consent-manager/clicks.ts` still
  * handles in-Discord consent-button clicks — consent is intrinsic to the
  * recording skill, the one documented exception to "not a bot". Both
  * privileged intents must be toggled on in the bot's Developer Portal.
