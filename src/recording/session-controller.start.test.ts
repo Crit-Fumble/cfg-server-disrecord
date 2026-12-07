@@ -93,7 +93,7 @@ import { SessionController, type SessionControllerParams } from '@/recording/ses
 import { ConsentManager } from '@/consent/consent-manager.js'
 import { DirectDiscordRest } from '@/discord/discord-rest.js'
 import type { CoreServerClient } from '@/phone-home/core-client.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 
 const silentLogger = {
   info: jest.fn(),

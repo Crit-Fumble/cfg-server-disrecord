@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   const mode = (process.argv[2] ?? 'serve').toLowerCase()
 
   if (mode === 'serve') {
-    const { resolveStandaloneConfig } = await import('@/config.js')
+    const { resolveStandaloneConfig } = await import('@/config/standalone.js')
     const { startStandalone } = await import('@/standalone.js')
     await startStandalone(resolveStandaloneConfig())
     return

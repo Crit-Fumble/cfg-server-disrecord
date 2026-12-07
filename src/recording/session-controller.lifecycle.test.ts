@@ -92,7 +92,7 @@ import { ChannelType } from 'discord.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { SessionController, type SessionControllerParams, type StopReason } from '@/recording/session-controller.js'
 import { processRecording } from '@/recording/post-process.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const processRecordingMock = processRecording as unknown as jest.Mock

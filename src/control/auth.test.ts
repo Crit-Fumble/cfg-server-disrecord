@@ -4,7 +4,7 @@
  */
 import { SignJWT } from 'jose'
 import { createControlAuthenticator, DISRECORD_WORKER_SCOPE } from '@/control/auth.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 
 /** Mint a JWT shaped like core-server's `worker-token.ts` output. */
 async function mintToken(opts: {

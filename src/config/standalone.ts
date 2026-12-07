@@ -10,7 +10,7 @@
  * container; CFG-hosted per-session JWTs die with the container.
  */
 
-import { DEFAULT_DISCORD_API_BASE, DEFAULT_DISCORD_WEB_BASE, type DiscordEndpoints } from '@/discord/endpoints.js'
+import { DEFAULT_DISCORD_API_BASE, DEFAULT_DISCORD_WEB_BASE, type DiscordEndpoints } from '@/config/discord-endpoints.js'
 
 function requireEnv(name: string): string {
   const v = process.env[name]

@@ -22,7 +22,7 @@ jest.mock('@aws-sdk/client-s3', () => ({
 }))
 
 import { LocalDirSink, ObjectStorageSink, type RecordingMeta } from '@/recording/output-sink.js'
-import type { ObjectStorageConfig } from '@/config.js'
+import type { ObjectStorageConfig } from '@/config/standalone.js'
 import { logger } from '@/logger.js'
 
 const META: RecordingMeta = {

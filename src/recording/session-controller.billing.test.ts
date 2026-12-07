@@ -66,7 +66,7 @@ import { tmpdir } from 'node:os'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const silentLogger = {

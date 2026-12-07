@@ -30,7 +30,7 @@ import { join } from 'node:path'
 import { startControlServer } from '@/control/server.js'
 import { createControlAuthenticator } from '@/control/auth.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
 

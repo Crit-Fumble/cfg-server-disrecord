@@ -36,7 +36,7 @@
  * even if it wanted to. This check is therefore self-host only.
  */
 
-import { DEFAULT_DISCORD_API_BASE } from '@/discord/endpoints.js'
+import { DEFAULT_DISCORD_API_BASE } from '@/config/discord-endpoints.js'
 import type { Logger } from '@/logger.js'
 
 export interface InteractionDelivery {
@@ -54,7 +54,7 @@ export interface InteractionDelivery {
  * `GET /applications/@me` answers a BOT token and carries
  * `interactions_endpoint_url`.
  *
- * `apiBase` is the REST base the gateway client uses too (`discord/endpoints.ts`).
+ * `apiBase` is the REST base the gateway client uses too (`config/discord-endpoints.ts`).
  */
 export async function fetchInteractionDelivery(
   botToken: string,

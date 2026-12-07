@@ -23,7 +23,7 @@ jest.mock('@/gateway/discord-gateway.js', () => ({
   stopGateway: jest.fn(),
 }))
 
-import { resolveStandaloneConfig } from '@/config.js'
+import { resolveStandaloneConfig } from '@/config/standalone.js'
 import { startStandalone } from '@/standalone.js'
 
 const ORIG = process.env

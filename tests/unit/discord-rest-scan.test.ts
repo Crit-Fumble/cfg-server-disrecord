@@ -30,7 +30,7 @@ const REST_CALL = new RegExp(
 
 const ALLOWED: Record<string, RegExp> = {
   'discord/discord-rest.ts': /./,
-  'discord/endpoints.ts': /^discord\.com\/api$/,
+  'config/discord-endpoints.ts': /^discord\.com\/api$/,
   'discord/voice-channel.ts': /^channels\.fetch\($/,
   'discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,
   'gateway/discord-gateway.ts': /./,

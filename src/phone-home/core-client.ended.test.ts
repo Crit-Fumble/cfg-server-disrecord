@@ -12,7 +12,7 @@
  *     this must complete whatever core does
  */
 import { CoreServerClient } from '@/phone-home/core-client.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import { logger } from '@/logger.js'
 
 const HOSTED: CfgHostedConfig = {

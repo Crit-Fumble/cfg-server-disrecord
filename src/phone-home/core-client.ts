@@ -39,7 +39,7 @@
  * installationId claim, HS256, signed with core-server's AUTH_SECRET.
  */
 
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import type { Logger } from '@/logger.js'
 
 /**

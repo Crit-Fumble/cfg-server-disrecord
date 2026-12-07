@@ -21,7 +21,7 @@ import { isVoiceChannelType } from '@/discord/voice-channel.js'
 import { ChannelOutsideGuildError, resolveSessionChannels } from '@/discord/session-channels.js'
 import type { Client } from 'discord.js'
 import type { OutputSink } from '@/recording/output-sink.js'
-import type { StandaloneConfig } from '@/config.js'
+import type { StandaloneConfig } from '@/config/standalone.js'
 import type { Logger } from '@/logger.js'
 
 export { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError }

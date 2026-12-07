@@ -34,7 +34,7 @@ async function controlFetch(path: string, init: RequestInit = {}): Promise<Respo
 }
 
 async function cmdServe(): Promise<void> {
-  const { resolveStandaloneConfig } = await import('@/config.js')
+  const { resolveStandaloneConfig } = await import('@/config/standalone.js')
   const { startStandalone } = await import('@/standalone.js')
   await startStandalone(resolveStandaloneConfig())
 }

@@ -21,7 +21,7 @@
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
 import { join } from 'node:path'
 
-/** Where the worker's output volume is mounted. Mirrors src/config.ts's default. */
+/** Where the worker's output volume is mounted. Mirrors src/config/standalone.ts's default. */
 const DEFAULT_OUTPUT_DIR = '/data/recordings'
 
 /**

@@ -11,7 +11,7 @@
  * the same request inside the container returns `{"ok":true,"botReady":true}`.)
  */
 
-import { resolveStandaloneConfig } from '@/config.js'
+import { resolveStandaloneConfig } from '@/config/standalone.js'
 
 const BASE = {
   DISRECORD_DISCORD_TOKEN: 'tok',

@@ -17,7 +17,7 @@
  */
 
 import { Client, GatewayIntentBits, Routes } from 'discord.js'
-import type { DiscordEndpoints } from '@/discord/endpoints.js'
+import type { DiscordEndpoints } from '@/config/discord-endpoints.js'
 import type { Logger } from '@/logger.js'
 
 const READY_TIMEOUT_MS = 30_000
@@ -30,7 +30,7 @@ const READY_TIMEOUT_MS = 30_000
  * ready never fires within {@link READY_TIMEOUT_MS}.
  *
  * `endpoints` moves the REST base and the gateway address off Discord's own
- * (`discord/endpoints.ts`). Left out, the client talks to Discord.
+ * (`config/discord-endpoints.ts`). Left out, the client talks to Discord.
  */
 export async function startGateway(
   token: string,

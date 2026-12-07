@@ -10,7 +10,7 @@
  *   - an unreachable core-server throws too; a self-host client never calls fetch
  */
 import { CoreServerClient, DiscordRelayError } from '@/phone-home/core-client.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import { logger } from '@/logger.js'
 
 const HOSTED: CfgHostedConfig = {

@@ -65,7 +65,7 @@ import { join } from 'node:path'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { postRecording } from '@/discord/thread-poster.js'
 import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/discord/discord-rest.js'
 
 const postRecordingMock = postRecording as jest.Mock

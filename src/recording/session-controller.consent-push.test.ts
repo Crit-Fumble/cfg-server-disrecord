@@ -63,7 +63,7 @@ import {
   SessionController,
   type SessionControllerParams,
 } from '@/recording/session-controller.js'
-import type { CfgHostedConfig } from '@/config.js'
+import type { CfgHostedConfig } from '@/config/standalone.js'
 import type { ConsentManager } from '@/consent/consent-manager.js'
 import { DirectDiscordRest } from '@/discord/discord-rest.js'
 

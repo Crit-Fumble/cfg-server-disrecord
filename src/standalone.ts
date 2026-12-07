@@ -24,7 +24,7 @@
  */
 
 import { logger as rootLogger } from '@/logger.js'
-import { resolveStandaloneConfig, type StandaloneConfig } from '@/config.js'
+import { resolveStandaloneConfig, type StandaloneConfig } from '@/config/standalone.js'
 import { startGateway, stopGateway } from '@/gateway/discord-gateway.js'
 import { RecordingService } from '@/recording/recording-service.js'
 import { LocalDirSink, ObjectStorageSink, type OutputSink } from '@/recording/output-sink.js'
