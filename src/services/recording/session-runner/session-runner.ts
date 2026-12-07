@@ -18,28 +18,23 @@
  * never outlives the recording (cfg-core-server#366).
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { VoiceCapture } from '@/services/voice/voice-capture.js'
-import { PcmCapture } from '@/services/recording/pcm-capture.js'
-import { RecordingSession, type TranscriptFinalEvent } from '@/services/recording/recording-session.js'
-import { buildDeepgramTokenProvider } from '@/clients/deepgram/token-provider.js'
+import type { TranscriptFinalEvent } from '@/services/recording/recording-session.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
 import type { ConsentStore } from '@/clients/consent-store.js'
 import type { PostProcessResult } from '@/services/recording/post-process.js'
-import { ChunkRecorder, type ChunkInfo } from '@/services/recording/chunk-recorder.js'
-import { postChunk } from '@/services/discord/thread-poster.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
 import { SessionEnd, type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
 import type { SessionRunnerParams, SessionSnapshot, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'
 import { BillingClock } from '@/services/recording/session-runner/billing.js'
 import { CaptionThread } from '@/services/recording/session-runner/caption-thread.js'
-import { speakerName } from '@/services/recording/session-runner/speakers.js'
 import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
 import { reportEnded, reportParticipants, reportTranscript } from '@/services/recording/session-runner/reports.js'
 import { deliverRecording, mixRecording } from '@/services/recording/session-runner/deliver.js'
+import { Capture } from '@/services/recording/session-runner/capture.js'
 import { openConsent, openThread, readChannelSettings, seedConsent, voiceMemberIds } from '@/services/recording/session-runner/start.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
@@ -53,13 +48,9 @@ export class SessionRunner {
   private readonly logger: Logger
   private readonly params: SessionRunnerParams
 
-  private tempDir = ''
   private consent!: ConsentManager
-  private pcmCapture!: PcmCapture
-  /** Real-time mp3 chunker (#131). Constructed in start(); a no-op when chunkMinutes<=0. */
-  private chunkRecorder: ChunkRecorder | null = null
-  private session!: RecordingSession
-  private voice!: VoiceCapture
+  /** The temp dir, the PCM writer, the transcription, the voice connection and the live chunks. */
+  private capture!: Capture
   /**
    * The session's transcript record. Bounded on two axes — no word-level timings, hard entry cap — because it lives for
    * the whole recording and a 12hr session would otherwise grow it without limit (#6). See {@link CaptionAccumulator}.
@@ -144,29 +135,13 @@ export class SessionRunner {
   /** Build the pipeline, join voice, and post the initial consent prompt. */
   async start(): Promise<void> {
     const p = this.params
-    this.tempDir = await mkdtemp(join(tmpdir(), `disrecord-${this.recordingId}-`))
+    const tempDir = await mkdtemp(join(tmpdir(), `disrecord-${this.recordingId}-`))
 
     const opened = openConsent(p)
     this.consent = opened.consent
     this.consentStore = opened.consentStore
 
-    this.pcmCapture = new PcmCapture({
-      recordingId: this.recordingId,
-      tempDir: this.tempDir,
-      consent: this.consent,
-      logger: this.logger,
-    })
-
-    // Build the Deepgram token provider for this session. When transcription is off for the session the mode collapses
-    // to 'disabled' ⇒ null provider ⇒ record-only. Platform mode mints short-lived grant tokens from core-server per
-    // per-speaker websocket; byok uses the static key.
-    const effectiveMode = p.transcription ? p.deepgramMode : 'disabled'
-    const tokenProvider = buildDeepgramTokenProvider({
-      mode: effectiveMode,
-      staticKey: p.deepgramKey ?? undefined,
-      core: p.core,
-      logger: this.logger,
-    })
+    this.capture = new Capture({ p, tempDir, consent: this.consent, threadId: () => this.threadId })
 
     const channelSettings = await readChannelSettings(p)
 
@@ -178,37 +153,7 @@ export class SessionRunner {
     // Discord's 15-per-channel cap.
     this.captionThread.openWebhooks()
 
-    this.session = new RecordingSession({
-      deepgramTokenProvider: tokenProvider,
-      deepgramModel: p.deepgramModel,
-      language: p.deepgramLanguage,
-      consentedUserIds: this.consent.consentedIds(),
-      // The settings store is the ONLY keyword source — the session policy carries no operational config. Absent means
-      // "nothing configured" and an explicit `[]` means "no boosts"; both reach RecordingSession as no boosts, so no
-      // merge is left here.
-      keywords: channelSettings.keywords,
-      keyterms: channelSettings.keyterms,
-      resolveSpeakerName: (userId) => speakerName(p.rest, p.guildId, userId),
-      onTranscriptFinal: (event: TranscriptFinalEvent) => this.onTranscript(event),
-      logger: this.logger,
-    })
-    // Keep the RecordingSession consent set in sync with the manager.
-    this.consent.onConsent((userId) => void this.session.addConsentedUser(userId))
-    this.consent.onDecline((userId) => this.session.addDeclinedUser(userId))
-
-    // CFG-hosted: wire the consent-sync for LATE pushed updates from core-server (Activity toggle, mid-session Discord
-    // button click). Initial seed is handled inline above to give us access to the policy's keyword fields too.
-    if (p.cfg) {
-      this.consentSync = new ConsentSync({ consent: this.consent, core: p.core, logger: this.logger })
-    }
-
-    this.voice = new VoiceCapture({
-      client: p.client,
-      guildId: p.guildId,
-      voiceChannelId: p.voiceChannelId,
-      session: this.session,
-      pcmCapture: this.pcmCapture,
-      consent: this.consent,
+    this.capture.listen(channelSettings, (event) => this.onTranscript(event), {
       // A human disconnecting the bot is an instruction to stop, not a fault to recover from. End the recording the
       // normal way so the mix, VTT and thread post all still happen — stop() is re-entrant-safe, and fire-and-forget
       // keeps us off the gateway event loop.
@@ -221,8 +166,13 @@ export class SessionRunner {
       onParticipant: (userId) => reportParticipants(p, [userId]),
       // Who is left in the room, on every join/leave — the empty-channel clock.
       onOccupancyChanged: (humanIds) => this.sessionEnd.onOccupancy(humanIds),
-      logger: this.logger,
     })
+
+    // CFG-hosted: wire the consent-sync for LATE pushed updates from core-server (Activity toggle, mid-session Discord
+    // button click). Initial seed is handled inline above to give us access to the policy's keyword fields too.
+    if (p.cfg) {
+      this.consentSync = new ConsentSync({ consent: this.consent, core: p.core, logger: this.logger })
+    }
 
     // Look up voice members up front — used for thread invites, the announcement ping list, and the member-seeding
     // below. Cheap (discord.js already holds them) and needs no live voice connection, so it runs before the join.
@@ -252,11 +202,11 @@ export class SessionRunner {
     // runStop() (which calls consent.stop()) never runs. Mark failed + tear down, then rethrow so recording-service
     // releases the registry slot.
     try {
-      await this.voice.join()
+      await this.capture.join()
     } catch (err) {
       this.status = 'failed'
       this.consent.stop()
-      await rm(this.tempDir, { recursive: true, force: true }).catch(() => {})
+      await this.capture.removeTempDir()
       this.logger.error(
         { err, recordingId: this.recordingId, guildId: this.guildId },
         'voice.join() failed — aborting start before any thread/announcement was created',
@@ -291,44 +241,25 @@ export class SessionRunner {
 
     // ── CFG-hosted: arm the pause-aware billing tick ────────────────────────
     // The separate `transcription` surcharge tick fires only when this session runs on the platform Deepgram key
-    // (`effectiveMode === 'platform'`). BYOK or disabled transcription ⇒ server uptime only, no surcharge. Intent comes
+    // (`onPlatformKey`). BYOK or disabled transcription ⇒ server uptime only, no surcharge. Intent comes
     // from the session's own mode — not from any rate env — and the platform-key-missing edge is covered by the
     // delivery gate: no key ⇒ no transcripts ⇒ `transcriptionDelivered` stays false ⇒ no surcharge posted.
-    this.billing.start(p.cfg != null && effectiveMode === 'platform')
+    this.billing.start(p.cfg != null && this.capture.onPlatformKey)
 
-    // Real-time mp3 chunking (#131) — additive + gated. A no-op unless chunkMinutes>0; when armed it posts a windowed
-    // chunk into this thread on the cadence + on pause/stop. Reads the same per-speaker PCM the mixer uses.
-    this.chunkRecorder = new ChunkRecorder({
-      recordingId: this.recordingId,
-      chunkMinutes: p.chunkMinutes,
-      tempDir: this.tempDir,
-      getSpeakerFiles: () => this.pcmCapture.snapshotSpeakerFiles(),
-      timelineByteNow: () => this.pcmCapture.timelineByteNow(),
-      postChunk: (info) => this.postChunkToThread(info),
-      logger: this.logger,
-    })
-    this.chunkRecorder.start()
+    // Real-time mp3 chunks into the thread (#131), when the cadence is set.
+    this.capture.startChunks()
 
     this.logger.info(
-      { recordingId: this.recordingId, guildId: this.guildId, transcription: tokenProvider != null },
+      { recordingId: this.recordingId, guildId: this.guildId, transcription: this.capture.transcribing },
       'recording session started',
     )
-  }
-
-  /** Upload one live chunk into the recording thread (#131). No-op without a thread. */
-  private async postChunkToThread(info: ChunkInfo): Promise<void> {
-    if (!this.threadId) return
-    await postChunk(this.params.client, this.threadId, this.recordingId, info, this.logger)
   }
 
   pause(): void {
     if (this.status !== 'recording') return
     this.status = 'paused'
     this.billing.pause()
-    this.pcmCapture.setPaused(true)
-    this.session.setPaused(true)
-    // Flush the in-progress chunk so paused players can hear up to the break.
-    void this.chunkRecorder?.onPause()
+    this.capture.pause()
     this.captionThread.closeParagraphs()
     this.logger.info({ recordingId: this.recordingId }, 'recording paused')
   }
@@ -337,10 +268,7 @@ export class SessionRunner {
     if (this.status !== 'paused') return
     this.status = 'recording'
     this.billing.resume()
-    this.pcmCapture.setPaused(false)
-    this.session.setPaused(false)
-    // Skip the paused span so the next chunk isn't buried under pause silence.
-    this.chunkRecorder?.onResume()
+    this.capture.resume()
     this.logger.info({ recordingId: this.recordingId }, 'recording resumed')
   }
 
@@ -399,19 +327,15 @@ export class SessionRunner {
 
     this.consent.stop()
     this.presence.clear()
-    this.voice.leave('session-stop')
+    this.capture.leave()
     this.logger.info({ recordingId: rid }, '[runStop] 1/9 voice left + presence cleared')
 
-    await this.pcmCapture.onSessionStop()
+    await this.capture.stopPcm()
     this.logger.info({ recordingId: rid }, '[runStop] 2/9 pcm capture stopped')
 
-    // Flush the trailing chunk (#131) now that the final PCM is on disk, before temp cleanup — best-effort, never
-    // blocks the whole-session mp3.
-    await this.chunkRecorder?.finalize().catch((err) =>
-      this.logger.warn({ err, recordingId: rid }, 'final chunk flush failed'),
-    )
+    await this.capture.finalizeChunks()
 
-    await this.session.stop()
+    await this.capture.stopTranscription()
     this.logger.info(
       {
         recordingId: rid,
@@ -434,7 +358,7 @@ export class SessionRunner {
     try {
       const result = await mixRecording(this.params, {
         startedAt: this.startedAt,
-        pcmCapture: this.pcmCapture,
+        pcmCapture: this.capture.pcm,
         captions: this.captions,
         redactedSpeakerIds: () => this.redactedSpeakerIds(),
       })
@@ -458,7 +382,7 @@ export class SessionRunner {
       this.status = 'failed'
       this.logger.error({ err, recordingId: rid }, '[runStop] post-processing or delivery FAILED')
     } finally {
-      await rm(this.tempDir, { recursive: true, force: true }).catch(() => {})
+      await this.capture.removeTempDir()
       this.logger.info({ recordingId: rid }, '[runStop] 7/9 temp dir cleaned')
 
       // Drain any still-queued per-speaker ops so a late edit can't fire against a deleted webhook. Best-effort —
@@ -515,7 +439,7 @@ export class SessionRunner {
       voiceChannelId: this.voiceChannelId,
       status: this.status,
       startedAt: this.startedAt,
-      speakerCount: this.pcmCapture?.speakerCount ?? 0,
+      speakerCount: this.capture?.pcm.speakerCount ?? 0,
       // Who has decided what — so an operator can act on a NAME they can see instead of hand-typing a snowflake.
       consent: {
         consented: [...this.consent.consentedIds()],
