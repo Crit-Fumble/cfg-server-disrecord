@@ -3,7 +3,8 @@
  * each final caption is a call: a limited call waits and is sent once more, and the same channel, member or user is not
  * asked for on every caption.
  */
-import { DiscordRelayError, type CoreServerClient } from '@/clients/core-server/core-server.js'
+import { type CoreServerClient } from '@/clients/core-server/core-server.js'
+import { DiscordRelayError } from '@/clients/core-server/payloads.js'
 import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
 
 const relayOf = (relayDiscord: jest.Mock) => new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)

@@ -1,5 +1,6 @@
 import { ChannelType } from 'discord.js'
-import { DiscordRelayError, type CoreServerClient } from '@/clients/core-server/core-server.js'
+import { type CoreServerClient } from '@/clients/core-server/core-server.js'
+import { DiscordRelayError } from '@/clients/core-server/payloads.js'
 import { DiscordRestError, UNREADABLE_CODES } from '@/clients/discord/rest/errors.js'
 import type {
   ChannelInfo,

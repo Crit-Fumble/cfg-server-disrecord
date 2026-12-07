@@ -8,7 +8,8 @@
 import { DiscordAPIError, HTTPError } from 'discord.js'
 import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
-import { DiscordRelayError, type CoreServerClient } from '@/clients/core-server/core-server.js'
+import { type CoreServerClient } from '@/clients/core-server/core-server.js'
+import { DiscordRelayError } from '@/clients/core-server/payloads.js'
 import { ChannelOutsideGuildError, resolveSessionChannels } from '@/services/discord/session-channels.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never

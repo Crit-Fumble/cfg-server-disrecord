@@ -9,7 +9,8 @@
  *   - any other Discord failure, and any refusal by the relay, is a DiscordRestError
  */
 import { ChannelType, DiscordAPIError } from 'discord.js'
-import { CoreServerClient, DiscordRelayError } from '@/clients/core-server/core-server.js'
+import { CoreServerClient } from '@/clients/core-server/core-server.js'
+import { DiscordRelayError } from '@/clients/core-server/payloads.js'
 import { createDiscordRest } from '@/clients/discord/rest/rest.js'
 import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
