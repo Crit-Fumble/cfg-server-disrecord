@@ -26,13 +26,14 @@
  *                stale/cross-wired token, matching the claim shape
  *                `worker-token.ts` produces.
  *
- * This module returns a pure predicate; `app.ts` wires it into
- * the Fastify `onRequest` hook.
+ * `createControlAuthenticator` returns a pure predicate; `registerControlAuth` runs it on every `/v1/*` request.
  */
 
 import { timingSafeEqual } from 'node:crypto'
 import { decodeJwt } from 'jose'
+import type { FastifyInstance } from 'fastify'
 import type { CfgHostedConfig } from '@/config/standalone.js'
+import type { Logger } from '@/clients/logger/logger.js'
 
 /** Worker scope claim — must match core-server's `DISRECORD_WORKER_SCOPE`. */
 export const DISRECORD_WORKER_SCOPE = 'disrecord-worker' as const
@@ -109,4 +110,37 @@ export function createControlAuthenticator(
     }
     return { ok: true }
   }
+}
+
+/** Refuse a `/v1/*` request whose Authorization header `authenticate` does not accept, with a 401. */
+export function registerControlAuth(
+  app: FastifyInstance,
+  authenticate: (authHeader: string | undefined) => Promise<ControlAuthResult>,
+  logger: Logger,
+): void {
+  // Auth — applied to every /v1/* route. `/healthz` stays open so core-server
+  // (and Docker healthchecks) can poll readiness before they hold a token.
+  //
+  // ⛔ MATCH ON THE ROUTE PATTERN, NEVER ON `req.url`.
+  //
+  // Fastify decodes the path when ROUTING but leaves `req.url` exactly as it
+  // arrived. So `GET /%76%31/settings/export` routed to `/v1/settings/export`
+  // while `req.url.startsWith('/v1/')` was FALSE — the hook returned early and
+  // the handler ran with no auth at all. That was an unauthenticated bypass on
+  // every control route, including starting and stopping recordings, and it
+  // mattered most CFG-hosted, where the container binds 0.0.0.0 and any
+  // neighbor on the docker network could reach it.
+  //
+  // `routeOptions.url` is the matched pattern — already decoded, already
+  // canonical, and immune to any encoding trick that still routes here. It is
+  // `undefined` when nothing matched, which is a 404 with no handler to guard.
+  app.addHook('onRequest', async (req, reply) => {
+    const routePattern = req.routeOptions?.url
+    if (!routePattern || !routePattern.startsWith('/v1/')) return
+    const result = await authenticate(req.headers.authorization)
+    if (!result.ok) {
+      logger.warn({ url: req.url, reason: result.reason }, 'control: request rejected')
+      await reply.status(401).send({ error: 'unauthorized' })
+    }
+  })
 }

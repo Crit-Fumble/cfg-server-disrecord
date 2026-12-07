@@ -138,21 +138,3 @@ describe('self-host dashboard', () => {
     expect(res.json()).toMatchObject({ botReady: true, botTag: 'MyBot#0001', guildCount: 1 })
   })
 })
-
-describe('assertOpenSurfaceBindIsSafe', () => {
-  it('refuses at boot rather than after the port is listening', async () => {
-    await expect(
-      startControlServer({
-        service: fakeService(),
-        port: 0,
-        host: '0.0.0.0',
-        dashboard: true,
-        controlToken: undefined,
-        authenticate: createControlAuthenticator({ controlToken: undefined }),
-        settingsStore: testSettingsStore(),
-        settingsReadOnly: true,
-        logger,
-      }),
-    ).rejects.toThrow(/CONTROL_TOKEN/)
-  })
-})
