@@ -22,9 +22,6 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TranscriptFinalEvent } from '@/services/recording/recording-session.js'
-import type { ConsentManager } from '@/services/consent/consent-manager.js'
-import type { ConsentStore } from '@/clients/consent-store.js'
-import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
 import { SessionEnd, type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
 import type { SessionRunnerParams, SessionSnapshot, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'
@@ -35,7 +32,8 @@ import { reportEnded, reportParticipants, reportTranscript } from '@/services/re
 import { mixRecording } from '@/services/recording/session-runner/mix.js'
 import { RecordingThread } from '@/services/recording/session-runner/thread.js'
 import { Capture } from '@/services/recording/session-runner/capture.js'
-import { openConsent, readChannelSettings, seedConsent, voiceMemberIds } from '@/services/recording/session-runner/start.js'
+import { readChannelSettings, voiceMemberIds } from '@/services/recording/session-runner/start.js'
+import { SessionConsent } from '@/services/recording/session-runner/consent.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export class SessionRunner {
@@ -48,7 +46,8 @@ export class SessionRunner {
   private readonly logger: Logger
   private readonly params: SessionRunnerParams
 
-  private consent!: ConsentManager
+  /** Who said yes: the consent buttons, the self-host memory and the CFG-hosted bridge. */
+  private consent!: SessionConsent
   /** The temp dir, the PCM writer, the transcription, the voice connection and the live chunks. */
   private capture!: Capture
   /**
@@ -69,13 +68,6 @@ export class SessionRunner {
   /** The private thread: made or reused at start, announced, and where the finished recording is posted. */
   private readonly thread: RecordingThread
 
-  /** CFG-hosted consent bridge — only constructed when `cfg` is present. */
-  private consentSync: ConsentSync | null = null
-  /**
-   * SELF-HOST ONLY channel-scoped consent memory. Null when CFG-hosted, where core owns persistent consent — two
-   * writers would need reconciling, so exactly one is ever constructed. Same split as {@link consentSync}.
-   */
-  private consentStore: ConsentStore | null = null
   /**
    * In-flight stop promise. The control-API `/stop` call kicks off the full post-process (mix mp3, upload to object
    * storage, post to Discord thread) which takes seconds. When core-server's spawner then SIGTERMs the container, the
@@ -134,15 +126,13 @@ export class SessionRunner {
     const p = this.params
     const tempDir = await mkdtemp(join(tmpdir(), `disrecord-${this.recordingId}-`))
 
-    const opened = openConsent(p)
-    this.consent = opened.consent
-    this.consentStore = opened.consentStore
+    this.consent = new SessionConsent(p)
 
-    this.capture = new Capture({ p, tempDir, consent: this.consent, threadId: () => this.thread.id })
+    this.capture = new Capture({ p, tempDir, consent: this.consent.manager, threadId: () => this.thread.id })
 
     const channelSettings = await readChannelSettings(p)
 
-    await seedConsent(p, this.consent, this.consentStore)
+    await this.consent.seed()
 
     // The per-speaker webhook manager exists before the session can hear anyone: a caption from the first words would
     // otherwise go out as the bot (no name, no avatar). It posts nothing itself; a speaker's webhook is made on their
@@ -165,11 +155,7 @@ export class SessionRunner {
       onOccupancyChanged: (humanIds) => this.sessionEnd.onOccupancy(humanIds),
     })
 
-    // CFG-hosted: wire the consent-sync for LATE pushed updates from core-server (Activity toggle, mid-session Discord
-    // button click). Initial seed is handled inline above to give us access to the policy's keyword fields too.
-    if (p.cfg) {
-      this.consentSync = new ConsentSync({ consent: this.consent, core: p.core, logger: this.logger })
-    }
+    this.consent.bridge()
 
     // Look up voice members up front — used for thread invites, the announcement ping list, and the member-seeding
     // below. Cheap (discord.js already holds them) and needs no live voice connection, so it runs before the join.
@@ -191,8 +177,8 @@ export class SessionRunner {
     //      consent prompt that fires in the join→setThreadId window is then
     //      QUEUED (not leaked to the parent channel) and flushed into the
     //      thread once `setThreadId` resolves below.
-    await this.consent.promptInitial(memberIds)
-    this.consent.expectThread()
+    await this.consent.manager.promptInitial(memberIds)
+    this.consent.manager.expectThread()
     // If the join fails, no thread or announcement exists yet (we join BEFORE creating them), so there's no orphaned
     // thread + "click to consent" surface for a recording that never starts. We DO still need to detach the consent
     // manager's interactionCreate listener — the runner is never committed to the registry on a start() throw, so
@@ -202,7 +188,7 @@ export class SessionRunner {
       await this.capture.join()
     } catch (err) {
       this.status = 'failed'
-      this.consent.stop()
+      this.consent.manager.stop()
       await this.capture.removeTempDir()
       this.logger.error(
         { err, recordingId: this.recordingId, guildId: this.guildId },
@@ -211,7 +197,7 @@ export class SessionRunner {
       throw err
     }
 
-    await this.thread.open(this.consent, memberIds, channelSettings.threadNameTemplate)
+    await this.thread.open(this.consent.manager, memberIds, channelSettings.threadNameTemplate)
 
     this.status = 'recording'
 
@@ -254,23 +240,9 @@ export class SessionRunner {
     this.logger.info({ recordingId: this.recordingId }, 'recording resumed')
   }
 
-  /**
-   * Apply a consent update pushed over the control API.
-   *
-   * Drives the ConsentManager directly. Routing this solely through `consentSync` would make the endpoint a silent
-   * no-op in self-host mode, where that bridge is never constructed: the push would return 204, the capture gate never
-   * open, and the session record zero bytes with no error (#7). Both apply methods are idempotent, so the CFG-hosted
-   * bridge below can safely re-apply the same update on its way to core-server bookkeeping.
-   */
+  /** Apply a consent update pushed over the control API; see {@link SessionConsent.push}. */
   pushConsent(userId: string, consented: boolean, remember = false): void {
-    // Route through the SAME rule the Discord buttons use, rather than poking the gate directly. Applying alone would
-    // make every API decision this-session-only — declines included, which must always persist so someone who said no
-    // is not asked again next week.
-    //
-    // Self-host: the persistent-decision listener above writes the store. CFG-hosted: no listener is wired (core owns
-    // RecordingConsent), so this emits to nobody and the push is a plain apply.
-    this.consent.applyExternalDecision(userId, consented, remember)
-    this.consentSync?.applyPushedUpdate(userId, consented)
+    this.consent.push(userId, consented, remember)
   }
 
   /**
@@ -307,7 +279,7 @@ export class SessionRunner {
       this.logger.warn({ err, recordingId: rid }, 'end prompt resolution failed (best-effort)'),
     )
 
-    this.consent.stop()
+    this.consent.manager.stop()
     this.presence.clear()
     this.capture.leave()
     this.logger.info({ recordingId: rid }, '[runStop] 1/9 voice left + presence cleared')
@@ -422,12 +394,7 @@ export class SessionRunner {
       status: this.status,
       startedAt: this.startedAt,
       speakerCount: this.capture?.pcm.speakerCount ?? 0,
-      // Who has decided what — so an operator can act on a NAME they can see instead of hand-typing a snowflake.
-      consent: {
-        consented: [...this.consent.consentedIds()],
-        pending: [...this.consent.pendingIds()],
-        declined: [...this.consent.declinedIds()],
-      },
+      consent: this.consent.decisions(),
       paused: this.status === 'paused',
       scheduledEndAt: this.params.scheduledEndAt?.toISOString() ?? null,
       discordEventId: this.params.discordEventId ?? null,
@@ -462,6 +429,6 @@ export class SessionRunner {
   }
 
   private redactedSpeakerIds(): Set<string> {
-    return this.captions.redactedSpeakerIds(this.consent.consentedIds())
+    return this.captions.redactedSpeakerIds(this.consent.manager.consentedIds())
   }
 }

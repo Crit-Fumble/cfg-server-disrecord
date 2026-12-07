@@ -141,7 +141,7 @@ async function startController(cfg: CfgHostedConfig | undefined): Promise<Sessio
 
 /** The capture gate lives on the controller's private ConsentManager. */
 function gate(c: SessionRunner): ConsentManager {
-  return (c as unknown as { consent: ConsentManager }).consent
+  return (c as unknown as { consent: { manager: ConsentManager } }).consent.manager
 }
 
 beforeEach(() => {
@@ -198,8 +198,7 @@ describe('SessionRunner.pushConsent', () => {
 
     it('still drives the consent-sync bridge for core-server bookkeeping', async () => {
       const controller = await startController(HOSTED)
-      const sync = (controller as unknown as { consentSync: { applyPushedUpdate: unknown } })
-        .consentSync
+      const sync = (controller as unknown as { consent: { sync: { applyPushedUpdate: unknown } } }).consent.sync
       const spy = jest.spyOn(sync as never, 'applyPushedUpdate')
 
       controller.pushConsent('u1', true)

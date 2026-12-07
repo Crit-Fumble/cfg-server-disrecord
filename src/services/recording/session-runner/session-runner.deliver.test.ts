@@ -151,7 +151,7 @@ type Privates = {
     threadId: string | null
     firstMessageId: string | null
   }
-  consent: { consentedIds(): Set<string> }
+  consent: { manager: { consentedIds(): Set<string> } }
 }
 function priv(c: SessionRunner): Privates {
   return c as unknown as Privates
@@ -161,7 +161,7 @@ function priv(c: SessionRunner): Privates {
 function armed(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRunner {
   const controller = new SessionRunner(baseParams(core, cfg))
   priv(controller).thread.threadId = 'thread-123'
-  priv(controller).consent = { consentedIds: () => new Set<string>() }
+  priv(controller).consent = { manager: { consentedIds: () => new Set<string>() } }
   return controller
 }
 
@@ -218,7 +218,7 @@ describe('SessionRunner deliver() — the rest the recording is posted through',
     const rest = { postMessage: jest.fn(async () => 'msg-2') }
     const controller = new SessionRunner({ ...baseParams(makeCore(), undefined), rest: rest as never })
     priv(controller).thread.threadId = 'thread-123'
-    priv(controller).consent = { consentedIds: () => new Set<string>() }
+    priv(controller).consent = { manager: { consentedIds: () => new Set<string>() } }
 
     await priv(controller).thread.deliver(RESULT)
 
@@ -235,7 +235,7 @@ describe('SessionRunner deliver() — Back to Top link', () => {
     })
     priv(controller).thread.threadId = 'thread-123'
     priv(controller).thread.firstMessageId = 'first-1'
-    priv(controller).consent = { consentedIds: () => new Set<string>() }
+    priv(controller).consent = { manager: { consentedIds: () => new Set<string>() } }
     return controller
   }
 

@@ -1,51 +1,8 @@
-/** The start's steps: each builds or reads one thing for the runner and answers it. */
+/** What the start reads before it joins: this channel's settings and who is in the room. */
 import type { Client } from 'discord.js'
-import { ConsentManager } from '@/services/consent/consent-manager.js'
-import { FileConsentStore, type ConsentStore } from '@/clients/consent-store.js'
 import type { ChannelSettings } from '@/services/settings/settings-store.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
 import type { SessionRunnerParams } from '@/services/recording/session-runner/params.js'
-
-/**
- * The consent manager for this recording and, in self-host, the store that remembers channel-scoped decisions across
- * sessions.
- */
-export function openConsent(p: SessionRunnerParams): { consent: ConsentManager; consentStore: ConsentStore | null } {
-  const consent = new ConsentManager({
-    recordingId: p.recordingId,
-    // CFG-hosted ⇒ installationId (Prisma RecordingSession.id, the FK
-    // core-server's handleConsentButton upserts against). Self-host ⇒
-    // local recordingId — there is no core-server, the container's
-    // own gateway handler picks the click up.
-    buttonKey: p.cfg?.installationId ?? p.recordingId,
-    client: p.client,
-    rest: p.rest,
-    textChannelId: p.textChannelId,
-    // Split-channel sessions mirror consent prompts into the voice
-    // channel's chat with a link to the thread (dr#4).
-    voiceChannelId: p.voiceChannelId,
-    // threadId is wired by the thread's open() via setThreadId once createRecordingThread
-    // resolves — consent prompts then target the thread (with the user
-    // added on demand) and fall back to textChannelId on any failure.
-    initialConsented: p.invokerUserId ? [p.invokerUserId] : [],
-    logger: p.logger,
-  })
-
-  // Self-host: remember channel-scoped decisions across sessions, which is
-  // what the "Yes, and remember" button has always claimed to do. The
-  // manager decides WHAT is worth remembering (core's rule, mirrored); this
-  // only writes it down. Never wired CFG-hosted — core's handleConsentButton
-  // is the writer there.
-  let consentStore: ConsentStore | null = null
-  if (!p.cfg) {
-    const store = new FileConsentStore({ path: p.consentStorePath, logger: p.logger })
-    consentStore = store
-    consent.onPersistentDecision((userId, status) => {
-      void store.set(p.guildId, p.voiceChannelId, userId, status)
-    })
-  }
-  return { consent, consentStore }
-}
 
 /** The container's OWN settings for this channel: the scene's over the world defaults, field by field. */
 export async function readChannelSettings(p: SessionRunnerParams): Promise<ChannelSettings> {
@@ -71,42 +28,6 @@ export async function readChannelSettings(p: SessionRunnerParams): Promise<Chann
     'channel settings resolved',
   )
   return channelSettings
-}
-
-/** Apply the decisions people already made, so they are not prompted again this session. */
-export async function seedConsent(
-  p: SessionRunnerParams,
-  consent: ConsentManager,
-  consentStore: ConsentStore | null,
-): Promise<void> {
-  // ── CFG-hosted: pre-fetch the session policy ────────────────────────────
-  // The seeded consent list only — auto-consent for the invoker plus anyone
-  // who pre-consented via the Activity / channel settings.
-  if (p.cfg) {
-    const policy = await p.core.fetchSessionPolicy()
-    for (const userId of policy.consentedUserIds) {
-      consent.applyConsent(userId)
-    }
-    p.logger.info({ consented: policy.consentedUserIds.length }, 'consent seeded from session policy')
-  } else if (consentStore) {
-    // ── Self-host: the local store IS the session policy ──────────────────
-    // Same job as the CFG-hosted branch above — apply the decisions people
-    // have already made for this channel so they aren't re-prompted every
-    // session. Without it "Yes, and remember" remembered nothing, because
-    // core's webhook (the only writer) does not exist here.
-    try {
-      const stored = await consentStore.load(p.guildId, p.voiceChannelId)
-      for (const [userId, status] of stored) {
-        if (status === 'opted-in') consent.applyConsent(userId)
-        else consent.applyDecline(userId)
-      }
-      p.logger.info({ stored: stored.size }, 'consent seeded from local store')
-    } catch (err) {
-      // Never fail a recording over remembered preferences — everyone just
-      // gets prompted, which is the pre-store behaviour.
-      p.logger.warn({ err }, 'local consent seed failed — every speaker will be prompted')
-    }
-  }
 }
 
 /** Who is in the voice channel, the bot aside. */
