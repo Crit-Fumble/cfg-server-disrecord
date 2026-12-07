@@ -15,7 +15,7 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { TranscriptFinalEvent } from '@/services/recording/recording-session.js'
+import type { TranscriptFinalEvent } from '@/types/captions.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
 import { SessionEnd, type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
 import type { SessionRunnerParams, SessionSnapshot, SessionStatus, StopReason } from '@/services/recording/session-runner/params.js'

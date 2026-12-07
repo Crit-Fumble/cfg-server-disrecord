@@ -1,6 +1,6 @@
 import { SpeakerWebhookManager } from '@/services/discord/speaker-webhook.js'
 import { speakerAvatar } from '@/services/recording/session-runner/speakers.js'
-import type { TranscriptFinalEvent } from '@/services/recording/recording-session.js'
+import type { TranscriptFinalEvent } from '@/types/captions.js'
 import type { DiscordRest } from '@/clients/discord/rest/rest.js'
 import type { Logger } from '@/clients/logger/logger.js'
 

@@ -24,7 +24,7 @@ import {
 import type { Client, VoiceState } from 'discord.js'
 import opus from '@discordjs/opus'
 import type { Logger } from '@/clients/logger/logger.js'
-import type { RecordingSession } from '@/services/recording/recording-session.js'
+import type { RecordingSession } from '@/services/recording/recording-session/recording-session.js'
 import type { PcmCapture } from '@/services/recording/pcm-capture.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
 import { recoverVoiceConnection } from '@/services/voice/voice-reconnect.js'

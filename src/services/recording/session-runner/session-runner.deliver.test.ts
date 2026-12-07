@@ -33,7 +33,7 @@ jest.mock('@/services/recording/pcm-capture.js', () => ({
   })),
 }))
 
-jest.mock('@/services/recording/recording-session.js', () => ({
+jest.mock('@/services/recording/recording-session/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation(() => ({
     addConsentedUser: jest.fn(),
     addDeclinedUser: jest.fn(),

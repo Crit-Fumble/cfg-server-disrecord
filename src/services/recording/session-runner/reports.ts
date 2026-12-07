@@ -2,7 +2,7 @@
  * What the worker tells core-server about a recording. Each is a no-op in self-host, where there is no core to tell, and
  * best-effort otherwise: a failed report is logged and never fails the recording.
  */
-import type { TranscriptFinalEvent } from '@/services/recording/recording-session.js'
+import type { TranscriptFinalEvent } from '@/types/captions.js'
 import type { SessionRunnerParams, StopReason } from '@/services/recording/session-runner/params.js'
 
 type ReportParams = Pick<SessionRunnerParams, 'recordingId' | 'cfg' | 'core' | 'logger'>

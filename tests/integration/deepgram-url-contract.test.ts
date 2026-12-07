@@ -170,8 +170,8 @@ describe('Deepgram URL contract — value formats', () => {
 
 describe('Deepgram URL contract — production worker config', () => {
   // This is the exact shape the worker sends in
-  // src/services/recording/recording-session.ts. If any of these change, the test
-  // turns red AND we need to re-verify against Deepgram's docs.
+  // src/services/recording/recording-session/recording-session.ts, tuned in src/config/deepgram-stream.ts. If any of
+  // these change, the test turns red AND we need to re-verify against Deepgram's docs.
   const PRODUCTION_OPTIONS = {
     model: 'nova-3' as const,
     language: 'en' as const,

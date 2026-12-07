@@ -29,7 +29,7 @@ jest.mock('@/services/recording/pcm-capture.js', () => ({
 
 /** Captured so the test can read the keywords the session was built with. */
 const mockRecordingSession = jest.fn()
-jest.mock('@/services/recording/recording-session.js', () => ({
+jest.mock('@/services/recording/recording-session/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation((args: unknown) => {
     mockRecordingSession(args)
     return { addConsentedUser: jest.fn(), addDeclinedUser: jest.fn(), stop: jest.fn(async () => undefined), setPaused: jest.fn() }

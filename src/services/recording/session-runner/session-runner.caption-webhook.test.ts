@@ -21,7 +21,7 @@ jest.mock('@/services/recording/pcm-capture.js', () => ({
   })),
 }))
 
-jest.mock('@/services/recording/recording-session.js', () => ({
+jest.mock('@/services/recording/recording-session/recording-session.js', () => ({
   RecordingSession: jest.fn().mockImplementation(() => ({
     addConsentedUser: jest.fn(),
     addDeclinedUser: jest.fn(),
@@ -52,7 +52,7 @@ jest.mock('@/services/discord/thread-poster.js', () => ({
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { testSettingsStore } from '@tests/helpers/settings.js'
-import { RecordingSession } from '@/services/recording/recording-session.js'
+import { RecordingSession } from '@/services/recording/recording-session/recording-session.js'
 import { SpeakerWebhookManager } from '@/services/discord/speaker-webhook.js'
 import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 import { type SessionRunnerParams } from '@/services/recording/session-runner/params.js'

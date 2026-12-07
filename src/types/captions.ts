@@ -31,3 +31,14 @@ export interface CaptionEntry {
   startSec: number
   endSec: number
 }
+
+/** One finalized live transcript, consented or a `[redacted]` placeholder, as the session emits it. */
+export interface TranscriptFinalEvent {
+  speakerId: string
+  speakerName: string
+  transcript: string
+  isRedacted: boolean
+  startSec: number
+  endSec: number
+  words: DeepgramWord[]
+}

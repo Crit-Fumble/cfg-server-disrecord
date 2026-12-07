@@ -13,74 +13,11 @@
  */
 
 import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/clients/deepgram/deepgram.js'
-import type { DeepgramWord } from '@/types/deepgram.js'
+import type { TranscriptFinalEvent } from '@/types/captions.js'
 import type { Logger } from '@/clients/logger/logger.js'
-
-/** Deepgram expects PCM at this sample rate (matches Discord Opus output). */
-export const OPUS_SAMPLE_RATE = 48_000
-
-/**
- * Deepgram segmentation tuning — see each field below. WS connections stay open
- * across utterances (cfg-core-server#63), so a finalize closes a segment, not
- * the stream.
- */
-export interface DeepgramStreamTuning {
-  utteranceEndMs: number
-  endpointing: number
-  vadEvents: boolean
-}
-
-export const DEEPGRAM_STREAM_TUNING: DeepgramStreamTuning = {
-  /**
-   * Wall-clock silence (ms) before we force a Deepgram `Finalize`, AND the
-   * value sent as `utterance_end_ms`.
-   *
-   * This is the DOMINANT segment-length control, not `endpointing` below.
-   * Discord only sends frames while someone is speaking, so when a speaker
-   * stops there is no trailing silence in the stream at all — Deepgram cannot
-   * endpoint on something it never receives, and the timer in onSpeakerEnd is
-   * what actually closes the segment.
-   *
-   * 3000 (owner request, 2026-07-22: trade latency for accuracy until
-   * transcription moves in-house). At 1500 a speaker who pauses ~2s between
-   * sentences gets a forced finalize at EVERY sentence break, which causes two
-   * problems at once:
-   *
-   *   - short segments starve the model of context, so context-resolvable
-   *     phrases degrade ("Encourage" heard as "In College") — see #10
-   *   - one message per final, so a slow monologue posts dozens of thread
-   *     messages per minute — see #11
-   *
-   * 3000ms merges sentences separated by a normal speaking pause into one
-   * segment. Cost: a final lands up to 1.5s later than at 1500: accuracy,
-   * not latency, is what this trades for.
-   */
-  utteranceEndMs: 3000,
-  /**
-   * Trailing-silence threshold (ms) before Deepgram emits the final
-   * transcript for a speech segment. Only bites for pauses WITHIN a speaking
-   * burst (Discord's speaking hangover keeps frames flowing briefly); the
-   * end-of-utterance case is handled by the forced Finalize above.
-   *
-   * 500ms clips the last 1–2 words off sentences that trail off softly; 2000
-   * (set alongside utteranceEndMs) keeps mid-sentence thinking pauses from
-   * splitting a thought in half. Must stay UNDER utteranceEndMs so the
-   * UtteranceEnd message still fires after the final.
-   */
-  endpointing: 2000,
-  /** Deepgram per-frame speech-detection telemetry; not consumed yet. */
-  vadEvents: true,
-}
-
-export interface TranscriptFinalEvent {
-  speakerId: string
-  speakerName: string
-  transcript: string
-  isRedacted: boolean
-  startSec: number
-  endSec: number
-  words: DeepgramWord[]
-}
+import { DEEPGRAM_STREAM_TUNING, OPUS_SAMPLE_RATE } from '@/config/deepgram-stream.js'
+import { Redactions } from '@/services/recording/recording-session/redactions.js'
+import { FinalizeTimers } from '@/services/recording/recording-session/finalize-timers.js'
 
 export interface RecordingSessionParams {
   /**
@@ -131,53 +68,10 @@ export class RecordingSession {
   private readonly speakerStreams = new Map<string, DeepgramStreamingClient>()
   private readonly speakerNames = new Map<string, string>()
 
-  /**
-   * Speakers whose current turn is being redacted (not transcribed). Set on
-   * onSpeakerStart for a non-consenter, consumed on onSpeakerEnd to emit
-   * exactly one placeholder. `sawData` gates the placeholder so start-then-
-   * immediate-end glitches don't emit empty redacted markers.
-   */
-  private readonly redactedInFlight = new Map<string, { sawData: boolean; startSec: number }>()
-
-  /**
-   * Last `[redacted]` emit timestamp per speaker, in session seconds. Used
-   * to coalesce a single human "speech run" — Discord fires speaker-end on
-   * every brief pause, which would emit one `[redacted]` line per burst
-   * (visible as `[redacted]: [redacted]\n[redacted]: [redacted]\n…` in the
-   * thread). We suppress redundant markers within `REDACTION_COALESCE_SEC`
-   * of the previous one so callers see one line per actual run of speech.
-   */
-  private readonly lastRedactedEmitSec = new Map<string, number>()
-
-  /**
-   * Seconds of silence before a non-consenter's next burst is treated as a
-   * new redaction run (and gets its own `[redacted]` marker). Tuned to
-   * match Discord's typical speaker-end debounce (~1-2s) plus headroom —
-   * anything inside this window collapses to the existing marker.
-   */
-  private static readonly REDACTION_COALESCE_SEC = 10
-
-  /**
-   * Per-speaker delayed-Finalize timers. Discord's voice receiver only
-   * emits opus frames while a user is actively speaking — during silence
-   * NO frames flow to Deepgram, so Deepgram's `utterance_end_ms` (which
-   * measures silence WITHIN the audio stream) never trips, and the
-   * utterance stays open across arbitrary wall-clock silence.
-   * The next speech burst from the same user (potentially minutes
-   * later) gets appended to the same utterance.
-   *
-   * We close the loop by scheduling a Finalize when Discord's
-   * `speaking end` fires. Two cancel conditions:
-   *
-   *   1. SAME user speaks again within the window  → cancel (continuation)
-   *   2. ANOTHER user takes the floor              → fire immediately
-   *      (turn-taking — another speaker grabbing the floor is the natural
-   *      end of the previous speaker's sentence)
-   *
-   * Calling Finalize doesn't distort timing: Deepgram emits the pending
-   * final with the original word timestamps from when the audio arrived.
-   */
-  private readonly pendingFinalizeTimers = new Map<string, NodeJS.Timeout>()
+  /** Non-consenters' turns: one `[redacted]` placeholder per run of speech. */
+  private readonly redactions = new Redactions({ emit: (event) => this.emit(event), nowSec: () => this.nowSec() })
+  /** Each speaker's Finalize after a silence, or when another speaker takes the floor. */
+  private readonly finalizeTimers: FinalizeTimers
 
   private sessionStartedAtMs: number | null = null
 
@@ -191,6 +85,7 @@ export class RecordingSession {
     this.onTranscriptFinal = params.onTranscriptFinal
     this.consentedUserIds = params.consentedUserIds ?? null
     this.logger = params.logger ?? null
+    this.finalizeTimers = new FinalizeTimers({ stream: (userId) => this.speakerStreams.get(userId), logger: this.logger })
   }
 
   /** Wall-clock anchor for all caption startSec values, lazily set. */
@@ -199,6 +94,11 @@ export class RecordingSession {
       this.sessionStartedAtMs = Date.now()
     }
     return this.sessionStartedAtMs
+  }
+
+  /** Seconds since the session's wall-clock anchor. */
+  private nowSec(): number {
+    return (Date.now() - this.getSessionStartedAtMs()) / 1000
   }
 
   /**
@@ -216,7 +116,7 @@ export class RecordingSession {
     if (paused) {
       // Discard any partial redacted turns — we can't honestly mark them
       // and the next post-pause burst will start a fresh tracker anyway.
-      this.redactedInFlight.clear()
+      this.redactions.dropAll()
     }
   }
 
@@ -225,36 +125,14 @@ export class RecordingSession {
     // no audio, no `[redacted]` markers from the pause window.
     if (this.paused) return
 
-    // Turn-taking finalize bookkeeping (see pendingFinalizeTimers docs):
-    //   - SAME user speaking again → cancel their pending finalize (continuation)
-    //   - DIFFERENT user taking the floor → fire OTHER speakers' pending
-    //     finalizes immediately (their sentence naturally ends when someone
-    //     else starts talking).
-    const myTimer = this.pendingFinalizeTimers.get(userId)
-    if (myTimer) {
-      clearTimeout(myTimer)
-      this.pendingFinalizeTimers.delete(userId)
-    }
-    for (const [otherUserId, timer] of this.pendingFinalizeTimers) {
-      clearTimeout(timer)
-      this.pendingFinalizeTimers.delete(otherUserId)
-      const otherStream = this.speakerStreams.get(otherUserId)
-      if (otherStream && !otherStream.closed) {
-        try {
-          otherStream.finalize()
-        } catch (err) {
-          this.logger?.warn({ err, otherUserId }, 'turn-take finalize threw')
-        }
-      }
-    }
+    // Turn-taking finalize bookkeeping (see FinalizeTimers): the speaker's own pending finalize is cancelled, and
+    // everyone else's fires now.
+    this.finalizeTimers.takeFloor(userId)
 
     // Redaction gate: non-consenters never get a Deepgram stream. Track them
     // so onSpeakerEnd can emit a [redacted] placeholder (vs silently dropping).
     if (this.consentedUserIds != null && !this.consentedUserIds.has(userId)) {
-      if (!this.redactedInFlight.has(userId)) {
-        const startSec = (Date.now() - this.getSessionStartedAtMs()) / 1000
-        this.redactedInFlight.set(userId, { sawData: false, startSec })
-      }
+      this.redactions.begin(userId)
       return
     }
 
@@ -308,7 +186,7 @@ export class RecordingSession {
       // the speech, so `now` ≈ utterance end; subtract the utterance's own
       // length for its start. Matches the wall-clock basis the redacted path
       // (onSpeakerStart / onSpeakerEnd) already uses.
-      const nowSec = (Date.now() - this.getSessionStartedAtMs()) / 1000
+      const nowSec = this.nowSec()
       const utteranceDurationSec =
         ev.words.length > 0 ? Math.max(0, ev.words[ev.words.length - 1].end - ev.words[0].start) : 0
       const globalStartSec = Math.max(0, nowSec - utteranceDurationSec)
@@ -352,57 +230,27 @@ export class RecordingSession {
 
     // Frame for an unconsented speaker — note that real audio arrived so
     // onSpeakerEnd emits the placeholder.
-    const inFlight = this.redactedInFlight.get(userId)
-    if (inFlight) inFlight.sawData = true
+    this.redactions.noteData(userId)
 
     // Consent flipped mid-burst race: addConsentedUser called but the
     // next onSpeakerStart hasn't fired yet. Open the stream now; current
     // frame is dropped during handshake but subsequent frames land OK.
     if (this.consentedUserIds != null && this.consentedUserIds.has(userId)) {
-      this.redactedInFlight.delete(userId)
+      this.redactions.drop(userId)
       void this.onSpeakerStart(userId)
     }
   }
 
   async onSpeakerEnd(userId: string): Promise<void> {
     if (this.paused) return
-    const inFlight = this.redactedInFlight.get(userId)
-    if (inFlight) {
-      this.redactedInFlight.delete(userId)
-      if (inFlight.sawData) {
-        const endSec = (Date.now() - this.getSessionStartedAtMs()) / 1000
-        await this.emitRedactedIfDistinct(userId, inFlight.startSec, endSec)
-      }
-    }
+    await this.redactions.end(userId)
 
     // Keep the Deepgram WS open across silence — the keepalive frame holds
     // it open on Deepgram's side, and closing-then-reopening on a per-utterance
     // basis costs 1-3s of reconnect handshake on the next utterance
-    // (cfg-core-server#63).
-    //
-    // Schedule a Deepgram Finalize after utteranceEndMs of wall-clock
-    // silence so Deepgram emits a real final for this utterance even if
-    // the speaker never speaks again (no audio = no Deepgram-side silence
-    // detection). Cancelled in onSpeakerStart on resume, or fired early
-    // when another speaker takes the floor.
-    const stream = this.speakerStreams.get(userId)
-    if (stream && !stream.closed) {
-      const existing = this.pendingFinalizeTimers.get(userId)
-      if (existing) clearTimeout(existing)
-      const timer = setTimeout(() => {
-        this.pendingFinalizeTimers.delete(userId)
-        const s = this.speakerStreams.get(userId)
-        if (s && !s.closed) {
-          try {
-            s.finalize()
-          } catch (err) {
-            this.logger?.warn({ err, userId }, 'silence-window finalize threw')
-          }
-        }
-      }, DEEPGRAM_STREAM_TUNING.utteranceEndMs)
-      timer.unref()
-      this.pendingFinalizeTimers.set(userId, timer)
-    }
+    // (cfg-core-server#63). A Finalize after the silence window closes the
+    // utterance instead (FinalizeTimers).
+    this.finalizeTimers.schedule(userId)
   }
 
   /**
@@ -414,19 +262,14 @@ export class RecordingSession {
    * they click Allow, and onSpeakerStart (called by voice-capture) checks
    * `consentedUserIds.has(userId)` to decide whether to gate as redacted
    * or open a Deepgram stream. If the consent flip happens AFTER an await
-   * (e.g. after `emitRedactedIfDistinct`), that next burst gets a second
+   * (e.g. after the placeholder's emit), that next burst gets a second
    * [redacted] cue and never transcribes. Flipping first closes the race.
    */
   async addConsentedUser(userId: string): Promise<void> {
     if (this.consentedUserIds == null) return
     this.consentedUserIds.add(userId)
 
-    const inFlight = this.redactedInFlight.get(userId)
-    this.redactedInFlight.delete(userId)
-    if (inFlight?.sawData) {
-      const nowSec = (Date.now() - this.getSessionStartedAtMs()) / 1000
-      await this.emitRedactedIfDistinct(userId, inFlight.startSec, nowSec)
-    }
+    await this.redactions.end(userId)
     const existing = this.speakerStreams.get(userId)
     if (existing && !existing.closed) return
     await this.onSpeakerStart(userId)
@@ -436,7 +279,7 @@ export class RecordingSession {
   addDeclinedUser(userId: string): void {
     if (this.consentedUserIds == null) return
     this.consentedUserIds.delete(userId)
-    this.redactedInFlight.delete(userId)
+    this.redactions.drop(userId)
     const stream = this.speakerStreams.get(userId)
     if (stream && !stream.closed) {
       void stream.close().catch((err) => {
@@ -448,19 +291,12 @@ export class RecordingSession {
 
   /** Tear down all streams and flush any in-flight redacted turns. */
   async stop(): Promise<void> {
-    const stopSec = (Date.now() - this.getSessionStartedAtMs()) / 1000
-    for (const [userId, inFlight] of this.redactedInFlight) {
-      if (!inFlight.sawData) continue
-      await this.emitRedactedIfDistinct(userId, inFlight.startSec, stopSec)
-    }
-    this.redactedInFlight.clear()
-    this.lastRedactedEmitSec.clear()
+    await this.redactions.endAll()
 
     // Clear any pending speech-end finalize timers — we're closing the
     // streams below anyway, and the Drain step below fires Finalize on
     // every still-open stream as part of stop().
-    for (const timer of this.pendingFinalizeTimers.values()) clearTimeout(timer)
-    this.pendingFinalizeTimers.clear()
+    this.finalizeTimers.clearAll()
 
     // ── Drain: ask Deepgram to flush pending finals BEFORE closing ──────────
     // Deepgram only emits a final transcript for an in-progress utterance
@@ -488,36 +324,5 @@ export class RecordingSession {
     } catch (err) {
       this.logger?.error({ err, speakerId: event.speakerId }, 'onTranscriptFinal threw')
     }
-  }
-
-  /**
-   * Emit a `[redacted]` marker for `userId` only if there hasn't been one
-   * for the same speaker within `REDACTION_COALESCE_SEC`. Discord's
-   * speaker-end fires on every short pause, so without this gate one
-   * continuous run of speech becomes a wall of `[redacted]: [redacted]`
-   * lines in the transcript thread.
-   *
-   * When suppressed, we still update `lastRedactedEmitSec` to the new
-   * `endSec` so the suppression window slides — i.e. as long as the user
-   * keeps talking, no new markers; once they actually go silent for the
-   * full window, the next burst gets its own marker.
-   */
-  private async emitRedactedIfDistinct(userId: string, startSec: number, endSec: number): Promise<void> {
-    const lastEmitSec = this.lastRedactedEmitSec.get(userId)
-    if (lastEmitSec !== undefined && startSec - lastEmitSec < RecordingSession.REDACTION_COALESCE_SEC) {
-      // Slide the window — the user is still in a continuous speech run.
-      this.lastRedactedEmitSec.set(userId, endSec)
-      return
-    }
-    this.lastRedactedEmitSec.set(userId, endSec)
-    await this.emit({
-      speakerId: userId,
-      speakerName: '[redacted]',
-      transcript: '[redacted]',
-      isRedacted: true,
-      startSec,
-      endSec: Math.max(endSec, startSec + 0.1),
-      words: [],
-    })
   }
 }

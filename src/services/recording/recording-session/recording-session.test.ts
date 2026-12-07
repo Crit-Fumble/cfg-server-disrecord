@@ -12,7 +12,8 @@
  *   - onTranscriptFinal callback receives both consented + redacted events
  */
 
-import { RecordingSession, type TranscriptFinalEvent } from '@/services/recording/recording-session.js'
+import { RecordingSession } from '@/services/recording/recording-session/recording-session.js'
+import type { TranscriptFinalEvent } from '@/types/captions.js'
 
 // Mock the Deepgram factory — capture the events sink so tests can drive it.
 const mockStreamSend = jest.fn()
