@@ -25,6 +25,11 @@ Copy `.env.example` to `.env`; it documents both modes.
 > channel, and speaker **consent** — without consent DisRecord captures 0 bytes.
 > Unit/typecheck cover most changes without any of that.
 
+## Where code goes
+
+[docs/layout.md](docs/layout.md) says which folder each file belongs in, which way imports point, and where its
+tests sit.
+
 ## Running tests
 
 The `pre-push` Husky hook runs the full test suite (the `cfg-*` convention).
