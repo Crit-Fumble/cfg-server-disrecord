@@ -29,11 +29,11 @@ const REST_CALL = new RegExp(
 )
 
 const ALLOWED: Record<string, RegExp> = {
-  'discord/discord-rest.ts': /./,
+  'clients/discord/rest/rest.ts': /./,
   'config/discord-endpoints.ts': /^discord\.com\/api$/,
-  'discord/voice-channel.ts': /^channels\.fetch\($/,
+  'clients/discord/voice-channel.ts': /^channels\.fetch\($/,
   'discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,
-  'gateway/discord-gateway.ts': /./,
+  'clients/discord/gateway.ts': /./,
   'gateway/voice-capture.ts': /./,
   'consent/consent-manager.ts': /^interaction\s*\./,
   'recording/session-controller.ts': /^interaction\s*\./,

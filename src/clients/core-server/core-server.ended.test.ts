@@ -11,7 +11,7 @@
  *   - a 5xx or a thrown fetch never propagates — the stop pipeline that calls
  *     this must complete whatever core does
  */
-import { CoreServerClient } from '@/phone-home/core-client.js'
+import { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import { logger } from '@/clients/logger/logger.js'
 

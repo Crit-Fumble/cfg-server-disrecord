@@ -16,7 +16,7 @@ import {
   type Client,
   type GuildTextBasedChannel,
 } from 'discord.js'
-import type { DiscordRest } from '@/discord/discord-rest.js'
+import type { DiscordRest } from '@/clients/discord/rest/rest.js'
 import {
   DISCORD_MAX_PART_BYTES,
   MIN_SEGMENT_SECONDS,

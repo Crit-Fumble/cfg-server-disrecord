@@ -55,11 +55,11 @@ function makeFakeStream(): FakeStream {
   return fake
 }
 
-jest.mock('@/deepgram/client.js', () => ({
+jest.mock('@/clients/deepgram/deepgram.js', () => ({
   createDeepgramStream: jest.fn(() => makeFakeStream()),
 }))
 
-import { createDeepgramStream } from '@/deepgram/client.js'
+import { createDeepgramStream } from '@/clients/deepgram/deepgram.js'
 
 beforeEach(() => {
   fakeStreamRegistry.length = 0

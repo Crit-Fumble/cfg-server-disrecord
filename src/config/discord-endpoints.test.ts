@@ -9,8 +9,8 @@
 import { Routes } from 'discord.js'
 import { resolveStandaloneConfig } from '@/config/standalone.js'
 import { DEFAULT_DISCORD_API_BASE, DEFAULT_DISCORD_WEB_BASE, messageLink } from '@/config/discord-endpoints.js'
-import { pinGatewayUrl } from '@/gateway/discord-gateway.js'
-import { fetchInteractionDelivery } from '@/gateway/interaction-delivery.js'
+import { pinGatewayUrl } from '@/clients/discord/gateway.js'
+import { fetchInteractionDelivery } from '@/clients/discord/interaction-delivery.js'
 
 const ORIG = process.env
 const realFetch = global.fetch

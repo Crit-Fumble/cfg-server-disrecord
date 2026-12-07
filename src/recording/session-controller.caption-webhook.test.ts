@@ -30,7 +30,7 @@ jest.mock('@/recording/recording-session.js', () => ({
   })),
 }))
 
-jest.mock('@/deepgram/token-provider.js', () => ({
+jest.mock('@/clients/deepgram/token-provider.js', () => ({
   buildDeepgramTokenProvider: jest.fn(() => null),
 }))
 
@@ -55,7 +55,7 @@ import { testSettingsStore } from '@tests/helpers/settings.js'
 import { RecordingSession } from '@/recording/recording-session.js'
 import { SpeakerWebhookManager } from '@/discord/speaker-webhook.js'
 import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
-import { DirectDiscordRest } from '@/discord/discord-rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
 const silentLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 

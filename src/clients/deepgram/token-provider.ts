@@ -11,8 +11,8 @@
  *   disabled — there is no provider; transcription is off entirely.
  */
 
-import type { DeepgramCredential, DeepgramTokenProvider } from '@/deepgram/client.js'
-import type { CoreServerClient } from '@/phone-home/core-client.js'
+import type { DeepgramCredential, DeepgramTokenProvider } from '@/clients/deepgram/deepgram.js'
+import type { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 /**

@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ffmpegPath, FFMPEG_TIMEOUT_MS, runFfmpeg } from '@/recording/ffmpeg.js'
+import { ffmpegPath, FFMPEG_TIMEOUT_MS, runFfmpeg } from '@/clients/ffmpeg.js'
 import { logger as rootLogger } from '@/clients/logger/logger.js'
 import type { CaptionEntry } from '@/types/captions.js'
 

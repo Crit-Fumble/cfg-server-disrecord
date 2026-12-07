@@ -36,7 +36,7 @@ jest.mock('@/recording/recording-session.js', () => ({
   }),
 }))
 
-jest.mock('@/deepgram/token-provider.js', () => ({ buildDeepgramTokenProvider: jest.fn(() => null) }))
+jest.mock('@/clients/deepgram/token-provider.js', () => ({ buildDeepgramTokenProvider: jest.fn(() => null) }))
 
 jest.mock('@/discord/speaker-webhook.js', () => ({
   SpeakerWebhookManager: jest.fn().mockImplementation(() => ({
@@ -58,8 +58,8 @@ import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
 import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
 import { FileSettingsStore } from '@/settings/settings-store.js'
-import type { CoreServerClient } from '@/phone-home/core-client.js'
-import { DirectDiscordRest } from '@/discord/discord-rest.js'
+import type { CoreServerClient } from '@/clients/core-server/core-server.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
 const GUILD = '100000000000000001'
 const CHANNEL = '200000000000000002'

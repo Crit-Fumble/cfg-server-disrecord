@@ -4,7 +4,7 @@
  * The load-bearing property: with `undefined` config (no CORE_SERVER_URL)
  * every method is a clean no-op and NEVER touches `fetch`.
  */
-import { CoreServerClient } from '@/phone-home/core-client.js'
+import { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import { logger } from '@/clients/logger/logger.js'
 

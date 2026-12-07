@@ -16,7 +16,7 @@ jest.mock('@/clients/logger/logger.js', () => {
 
 // The boot line is the first thing startStandalone does; failing the gateway
 // login right after it ends the boot before anything reaches the network.
-jest.mock('@/gateway/discord-gateway.js', () => ({
+jest.mock('@/clients/discord/gateway.js', () => ({
   startGateway: jest.fn(async () => {
     throw new Error('stopped after the boot line')
   }),

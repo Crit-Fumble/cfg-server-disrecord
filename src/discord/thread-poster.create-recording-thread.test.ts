@@ -12,7 +12,7 @@
  */
 import { ChannelType } from 'discord.js'
 import { createRecordingThread } from '@/discord/thread-poster.js'
-import type { DiscordRest } from '@/discord/discord-rest.js'
+import type { DiscordRest } from '@/clients/discord/rest/rest.js'
 
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 

@@ -50,7 +50,7 @@
  */
 
 import type { Logger } from '@/clients/logger/logger.js'
-import type { ChannelInfo, DiscordRest, WebhookRef } from '@/discord/discord-rest.js'
+import type { ChannelInfo, DiscordRest, WebhookRef } from '@/clients/discord/rest/rest.js'
 
 /** Discord per-channel webhook cap (shared across all integrations). */
 const MAX_WEBHOOKS_PER_CHANNEL = 15

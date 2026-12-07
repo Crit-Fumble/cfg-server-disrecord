@@ -97,7 +97,7 @@ import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import { ChunkRecorder } from '@/recording/chunk-recorder.js'
 
-jest.mock('@/recording/ffmpeg.js', () => ({
+jest.mock('@/clients/ffmpeg.js', () => ({
   buildFfmpegArgs: jest.fn((_files: unknown, outPath: string) => [outPath]),
   runFfmpeg: jest.fn(async (args: string[]) => {
     await (await import('node:fs/promises')).writeFile(args[0], Buffer.alloc(64))

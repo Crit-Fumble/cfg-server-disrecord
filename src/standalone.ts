@@ -25,12 +25,12 @@
 
 import { logger as rootLogger } from '@/clients/logger/logger.js'
 import { resolveStandaloneConfig, type StandaloneConfig } from '@/config/standalone.js'
-import { startGateway, stopGateway } from '@/gateway/discord-gateway.js'
+import { startGateway, stopGateway } from '@/clients/discord/gateway.js'
 import { RecordingService } from '@/recording/recording-service.js'
-import { LocalDirSink, ObjectStorageSink, type OutputSink } from '@/recording/output-sink.js'
+import { LocalDirSink, ObjectStorageSink, type OutputSink } from '@/clients/output-sink.js'
 import { startControlServer } from '@/control/server.js'
 import { createControlAuthenticator } from '@/control/auth.js'
-import { fetchInteractionDelivery, warnIfButtonsCannotFire } from '@/gateway/interaction-delivery.js'
+import { fetchInteractionDelivery, warnIfButtonsCannotFire } from '@/clients/discord/interaction-delivery.js'
 import { FileSettingsStore } from '@/settings/settings-store.js'
 
 const logger = rootLogger.child({ module: 'standalone' })

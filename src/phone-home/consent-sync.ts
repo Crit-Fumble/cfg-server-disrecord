@@ -26,7 +26,7 @@
  */
 
 import type { ConsentManager } from '@/consent/consent-manager.js'
-import type { CoreServerClient } from '@/phone-home/core-client.js'
+import type { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export interface ConsentSyncParams {

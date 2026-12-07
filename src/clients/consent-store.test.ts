@@ -9,7 +9,7 @@
 import { chmod, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FileConsentStore } from '@/consent/consent-store.js'
+import { FileConsentStore } from '@/clients/consent-store.js'
 
 const GUILD = 'guild-1'
 const CHANNEL = 'chan-1'

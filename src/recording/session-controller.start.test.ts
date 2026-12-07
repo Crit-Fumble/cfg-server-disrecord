@@ -59,7 +59,7 @@ jest.mock('@/recording/recording-session.js', () => ({
   })),
 }))
 
-jest.mock('@/deepgram/token-provider.js', () => ({
+jest.mock('@/clients/deepgram/token-provider.js', () => ({
   buildDeepgramTokenProvider: jest.fn(() => null),
 }))
 
@@ -91,8 +91,8 @@ import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
 import { SessionController, type SessionControllerParams } from '@/recording/session-controller.js'
 import { ConsentManager } from '@/consent/consent-manager.js'
-import { DirectDiscordRest } from '@/discord/discord-rest.js'
-import type { CoreServerClient } from '@/phone-home/core-client.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
+import type { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 
 const silentLogger = {

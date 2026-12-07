@@ -12,7 +12,7 @@
  * class's onSpeakerStart/onSpeakerData/onSpeakerEnd methods.
  */
 
-import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/client.js'
+import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/clients/deepgram/deepgram.js'
 import type { DeepgramWord } from '@/types/deepgram.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
@@ -293,7 +293,7 @@ export class RecordingSession {
       if (!text) return
 
       // Only a final is a caption. Deepgram sends in-progress results too,
-      // since UtteranceEnd needs them (deepgram/client.ts), and they are dropped.
+      // since UtteranceEnd needs them (clients/deepgram/deepgram.ts), and they are dropped.
       if (!ev.isFinal) return
 
       // Anchor each final to WALL CLOCK at arrival — NOT Deepgram's per-stream

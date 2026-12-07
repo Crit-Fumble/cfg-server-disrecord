@@ -22,7 +22,7 @@
  * kept separate to keep each file focused on one concern.
  */
 
-import { DeepgramStreamingClient } from '@/deepgram/client.js'
+import { DeepgramStreamingClient } from '@/clients/deepgram/deepgram.js'
 
 let mockWsInstance: any
 

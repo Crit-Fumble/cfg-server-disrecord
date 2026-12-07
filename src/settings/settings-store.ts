@@ -51,7 +51,7 @@
  * never an object spread. Keep it that way — a spread would let a caller plant
  * a `discordToken` key and have it echoed straight back out of the export.
  *
- * ## Note for the next reader: yes, this duplicates `consent/consent-store.ts`
+ * ## Note for the next reader: yes, this duplicates `clients/consent-store.ts`
  *
  * Deliberately. The atomic write, the serialized queue and the
  * refuse-to-overwrite-a-corrupt-file rule are ~80 lines that took real

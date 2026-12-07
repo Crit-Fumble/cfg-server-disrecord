@@ -25,9 +25,9 @@ import {
   type Client,
   type Interaction,
 } from 'discord.js'
-import type { DiscordRest } from '@/discord/discord-rest.js'
+import type { DiscordRest } from '@/clients/discord/rest/rest.js'
 import type { Logger } from '@/clients/logger/logger.js'
-import type { PersistentConsentStatus } from '@/consent/consent-store.js'
+import type { PersistentConsentStatus } from '@/clients/consent-store.js'
 
 type ConsentListener = (userId: string) => void
 /** A decision that should outlive the session — see {@link ConsentManager.onPersistentDecision}. */

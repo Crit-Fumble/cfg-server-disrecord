@@ -28,7 +28,7 @@ import type { RecordingSession } from '@/recording/recording-session.js'
 import type { PcmCapture } from '@/recording/pcm-capture.js'
 import type { ConsentManager } from '@/consent/consent-manager.js'
 import { recoverVoiceConnection } from '@/gateway/voice-reconnect.js'
-import { isVoiceChannelType } from '@/discord/voice-channel.js'
+import { isVoiceChannelType } from '@/clients/discord/voice-channel.js'
 
 /** 48 kHz mono — what Deepgram + PcmCapture both expect. */
 const PCM_SAMPLE_RATE = 48_000

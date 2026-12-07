@@ -13,7 +13,7 @@
  */
 
 import { ConsentManager } from '@/consent/consent-manager.js'
-import { DirectDiscordRest } from '@/discord/discord-rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
 const TEXT = 'text-222'
 const THREAD = 'thread-333'

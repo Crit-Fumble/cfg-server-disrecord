@@ -2,7 +2,7 @@
 /**
  * check-dist-aliases — no `@/` import survives in dist/.
  *
- * src imports by alias (`@/recording/ffmpeg.js`), and `tsc-alias` rewrites each one to a relative path after `tsc`
+ * src imports by alias (`@/clients/ffmpeg.js`), and `tsc-alias` rewrites each one to a relative path after `tsc`
  * emits. An alias it misses compiles cleanly and fails only when Node loads the file in the image, so the build runs
  * this last and fails on any it finds.
  */

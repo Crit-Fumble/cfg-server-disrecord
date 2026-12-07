@@ -29,7 +29,7 @@
  * which refuses a channel of another guild.
  */
 
-import type { DiscordRest } from '@/discord/discord-rest.js'
+import type { DiscordRest } from '@/clients/discord/rest/rest.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export type SessionChannelKind = 'text channel' | 'thread'
