@@ -56,7 +56,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
-import { SessionController, type SessionControllerParams } from '@/services/recording/session-controller.js'
+import { SessionRunner, type SessionRunnerParams } from '@/services/recording/session-runner/session-runner.js'
 import { FileSettingsStore } from '@/services/settings/settings-store.js'
 import type { CoreServerClient } from '@/clients/core-server/core-server.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
@@ -101,9 +101,9 @@ function coreWithPolicyKeywords(): CoreServerClient {
 let dir: string
 let store: FileSettingsStore
 
-async function start(overrides: Partial<SessionControllerParams> = {}): Promise<SessionController> {
+async function start(overrides: Partial<SessionRunnerParams> = {}): Promise<SessionRunner> {
   const client = fakeClient()
-  const params: SessionControllerParams = {
+  const params: SessionRunnerParams = {
     recordingId: 'rec-1',
     client,
     rest: new DirectDiscordRest(client),
@@ -130,7 +130,7 @@ async function start(overrides: Partial<SessionControllerParams> = {}): Promise<
     logger: silentLogger,
     ...overrides,
   }
-  const controller = new SessionController(params)
+  const controller = new SessionRunner(params)
   await controller.start()
   return controller
 }
@@ -152,7 +152,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-describe('SessionController — the container’s own settings', () => {
+describe('SessionRunner — the container’s own settings', () => {
   it('nothing configured means NO boosts — legacy policy keywords are ignored (step 8)', async () => {
     await start()
     // The fake policy serves ['policy-kw']/['policy-kt']; consuming either
@@ -208,7 +208,7 @@ describe('SessionController — the container’s own settings', () => {
   })
 })
 
-describe('SessionController — the "channel settings resolved" line', () => {
+describe('SessionRunner — the "channel settings resolved" line', () => {
   const info = (silentLogger as unknown as { info: jest.Mock }).info
   const resolvedLines = () =>
     info.mock.calls.filter(([, msg]) => msg === 'channel settings resolved').map(([fields]) => fields)
@@ -241,7 +241,7 @@ describe('SessionController — the "channel settings resolved" line', () => {
   })
 })
 
-describe('SessionController.pushConsent — the control-API path', () => {
+describe('SessionRunner.pushConsent — the control-API path', () => {
   it('persists a remembered decision all the way to disk', async () => {
     // ⚠️ This drives the WIRING, not the manager. A direct
     // ConsentManager.applyExternalDecision test passes even with

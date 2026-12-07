@@ -412,7 +412,7 @@ export class CoreServerClient {
   /**
    * POST a billing tick. No-op self-host; best-effort hosted.
    *
-   * Returns `{ insufficientCoins }` so a caller (the session-controller's
+   * Returns `{ insufficientCoins }` so a caller (the session runner's
    * `server_uptime` tick) can gracefully stop the recording when the user runs
    * out of Crit-Coin mid-session (#120). The contract is deliberately
    * conservative: ONLY a genuine HTTP 402 sets `insufficientCoins: true`.

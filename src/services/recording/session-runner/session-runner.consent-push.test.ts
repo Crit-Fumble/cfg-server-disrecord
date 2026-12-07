@@ -60,9 +60,9 @@ import { tmpdir } from 'node:os'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import {
-  SessionController,
-  type SessionControllerParams,
-} from '@/services/recording/session-controller.js'
+  SessionRunner,
+  type SessionRunnerParams,
+} from '@/services/recording/session-runner/session-runner.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
@@ -106,7 +106,7 @@ function fakeCore() {
   } as never
 }
 
-function baseParams(cfg: CfgHostedConfig | undefined): SessionControllerParams {
+function baseParams(cfg: CfgHostedConfig | undefined): SessionRunnerParams {
   const client = fakeClient()
   return {
     recordingId: 'rec-1',
@@ -135,14 +135,14 @@ function baseParams(cfg: CfgHostedConfig | undefined): SessionControllerParams {
  * consent-sync bridge — is built in `start()`, not the constructor, so the
  * controller must actually be started for this contract to be exercised.
  */
-async function startController(cfg: CfgHostedConfig | undefined): Promise<SessionController> {
-  const controller = new SessionController(baseParams(cfg))
+async function startController(cfg: CfgHostedConfig | undefined): Promise<SessionRunner> {
+  const controller = new SessionRunner(baseParams(cfg))
   await controller.start()
   return controller
 }
 
 /** The capture gate lives on the controller's private ConsentManager. */
-function gate(c: SessionController): ConsentManager {
+function gate(c: SessionRunner): ConsentManager {
   return (c as unknown as { consent: ConsentManager }).consent
 }
 
@@ -150,7 +150,7 @@ beforeEach(() => {
   jest.clearAllMocks()
 })
 
-describe('SessionController.pushConsent', () => {
+describe('SessionRunner.pushConsent', () => {
   describe('self-host mode (no cfg)', () => {
     it('a pushed consent flips the capture gate', async () => {
       const controller = await startController(undefined)

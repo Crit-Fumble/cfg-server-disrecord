@@ -2,11 +2,11 @@
  * SessionRegistry — one-recording-per-guild lock.
  */
 import { SessionRegistry, GuildConflictError } from '@/services/recording/session-registry.js'
-import type { SessionController } from '@/services/recording/session-controller.js'
+import type { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 
 /** Minimal stand-in — the registry only touches recordingId + guildId. */
-function fakeController(recordingId: string, guildId: string): SessionController {
-  return { recordingId, guildId, voiceChannelId: 'vc' } as unknown as SessionController
+function fakeController(recordingId: string, guildId: string): SessionRunner {
+  return { recordingId, guildId, voiceChannelId: 'vc' } as unknown as SessionRunner
 }
 
 describe('SessionRegistry', () => {

@@ -110,7 +110,7 @@ export async function createRecordingThread(
     const channel = await rest.readChannel(textChannelId)
     if (!channel || channel.type !== ChannelType.GuildText) {
       // ⚠️ Not "posting in channel" — the caller REFUSES to fall back
-      // (session-controller's deliver()), because posting a recording outside
+      // (session runner's deliver()), because posting a recording outside
       // a private thread is a privacy violation. Nothing reaches Discord.
       logger.warn(
         { textChannelId, channelType: channel?.type },

@@ -1,5 +1,5 @@
 /**
- * SessionController — the worker-owned end of a recording (cfg-server-disrecord#74).
+ * SessionRunner — the worker-owned end of a recording (cfg-server-disrecord#74).
  *
  * Contract under test:
  *   - EMPTY CHANNEL: no humans for `emptyPromptMs` → the one-button prompt is
@@ -90,7 +90,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
-import { SessionController, type SessionControllerParams, type StopReason } from '@/services/recording/session-controller.js'
+import { SessionRunner, type SessionRunnerParams, type StopReason } from '@/services/recording/session-runner/session-runner.js'
 import { processRecording } from '@/services/recording/post-process.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
@@ -175,8 +175,8 @@ type FakeCore = ReturnType<typeof makeCore>
 function params(
   core: FakeCore,
   client: never,
-  overrides: Partial<SessionControllerParams> = {},
-): SessionControllerParams {
+  overrides: Partial<SessionRunnerParams> = {},
+): SessionRunnerParams {
   return {
     recordingId: 'inst-1',
     client,
@@ -210,7 +210,7 @@ function promptSends(thread: ReturnType<typeof fakeClient>['thread']): string[] 
   return sentContents(thread).filter((c) => c.includes('Session over?'))
 }
 
-async function started(voiceMembers: string[], overrides: Partial<SessionControllerParams> = {}) {
+async function started(voiceMembers: string[], overrides: Partial<SessionRunnerParams> = {}) {
   const core = makeCore()
   const fake = fakeClient(voiceMembers)
   // `stopped` resolves when the pipeline has fully completed — the only
@@ -221,7 +221,7 @@ async function started(voiceMembers: string[], overrides: Partial<SessionControl
     resolveStopped = resolve
   })
   const onStopped = jest.fn((reason: StopReason) => resolveStopped(reason))
-  const controller = new SessionController(params(core, fake.client, { onStopped, ...overrides }))
+  const controller = new SessionRunner(params(core, fake.client, { onStopped, ...overrides }))
   await controller.start()
   return { core, fake, controller, onStopped, stopped }
 }

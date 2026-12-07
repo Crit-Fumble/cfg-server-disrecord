@@ -1,5 +1,5 @@
 /**
- * Unit tests for SessionController.start() — issue #5 fixes (revised).
+ * Unit tests for SessionRunner.start() — issue #5 fixes (revised).
  *
  * The recording hot path. start() must satisfy three constraints at once:
  *
@@ -89,7 +89,7 @@ import { tmpdir } from 'node:os'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import { ChannelType } from 'discord.js'
-import { SessionController, type SessionControllerParams } from '@/services/recording/session-controller.js'
+import { SessionRunner, type SessionRunnerParams } from '@/services/recording/session-runner/session-runner.js'
 import { ConsentManager } from '@/services/consent/consent-manager.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 import type { CoreServerClient } from '@/clients/core-server/core-server.js'
@@ -139,7 +139,7 @@ function fakeCore(): CoreServerClient {
   } as never
 }
 
-function baseParams(overrides: Partial<SessionControllerParams> = {}): SessionControllerParams {
+function baseParams(overrides: Partial<SessionRunnerParams> = {}): SessionRunnerParams {
   return {
     recordingId: 'rec-1',
     client: fakeClient(['u-speaker', 'u-listener']),
@@ -176,10 +176,10 @@ beforeEach(() => {
   })
 })
 
-describe('SessionController.start() — issue #5 (revised)', () => {
+describe('SessionRunner.start() — issue #5 (revised)', () => {
   // ── (a) capture isn't delayed by thread creation ──────────────────────────
   it('runs voice.join() BEFORE createRecordingThread (capture starts ASAP, not behind thread creation)', async () => {
-    const controller = new SessionController(baseParams())
+    const controller = new SessionRunner(baseParams())
     await controller.start()
 
     const joinIdx = callOrder.indexOf('voice.join')
@@ -200,7 +200,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
         ;(this as unknown as { threadExpected: boolean }).threadExpected = true
       })
 
-    const controller = new SessionController(baseParams())
+    const controller = new SessionRunner(baseParams())
     await controller.start()
 
     const expectIdx = callOrder.indexOf('expectThread')
@@ -222,7 +222,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
         return origSetThreadId.call(this, id)
       })
 
-    const controller = new SessionController(baseParams())
+    const controller = new SessionRunner(baseParams())
     await controller.start()
 
     const threadIdx = callOrder.indexOf('createRecordingThread')
@@ -239,7 +239,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
       .mockResolvedValue('start-msg-1')
 
     // No invokerUserId — the auto-start case from issue #5.
-    const controller = new SessionController(baseParams({ invokerUserId: undefined }))
+    const controller = new SessionRunner(baseParams({ invokerUserId: undefined }))
     await controller.start()
 
     // The announcement was posted despite no invoker...
@@ -259,7 +259,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
   it('posts the announcement through the controller\'s rest, not the client', async () => {
     const rest = { postMessage: jest.fn(async () => 'start-msg-rest'), addThreadMember: jest.fn(async () => undefined) }
 
-    const controller = new SessionController(baseParams({ rest: rest as never }))
+    const controller = new SessionRunner(baseParams({ rest: rest as never }))
     await controller.start()
 
     expect(rest.postMessage).toHaveBeenCalledWith('thread-123', expect.objectContaining({ content: expect.stringContaining('starting a session recording') }))
@@ -273,7 +273,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
       .spyOn(ConsentManager.prototype, 'postSessionStart')
       .mockResolvedValue('start-msg-1')
 
-    const controller = new SessionController(baseParams({ invokerUserId: undefined }))
+    const controller = new SessionRunner(baseParams({ invokerUserId: undefined }))
     await controller.start()
 
     const [, , , memberArg] = postSessionStartSpy.mock.calls[0]
@@ -287,7 +287,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
       .spyOn(ConsentManager.prototype, 'postSessionStart')
       .mockResolvedValue('start-msg-2')
 
-    const controller = new SessionController(baseParams({ invokerUserId: 'u-invoker' }))
+    const controller = new SessionRunner(baseParams({ invokerUserId: 'u-invoker' }))
     await controller.start()
 
     expect(postSessionStartSpy).toHaveBeenCalledTimes(1)
@@ -305,7 +305,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
       .spyOn(ConsentManager.prototype, 'postSessionStart')
       .mockResolvedValue('start-msg-3')
 
-    const controller = new SessionController(baseParams({ invokerUserId: 'u-invoker' }))
+    const controller = new SessionRunner(baseParams({ invokerUserId: 'u-invoker' }))
     await controller.start()
 
     // No thread ⇒ no in-thread announcement (deliver() refuses the parent
@@ -329,7 +329,7 @@ describe('SessionController.start() — issue #5 (revised)', () => {
       .mockResolvedValue('start-msg')
     const consentStopSpy = jest.spyOn(ConsentManager.prototype, 'stop')
 
-    const controller = new SessionController(baseParams({ invokerUserId: 'u-invoker' }))
+    const controller = new SessionRunner(baseParams({ invokerUserId: 'u-invoker' }))
     await expect(controller.start()).rejects.toThrow('voice connection never reached Ready')
 
     // join() runs BEFORE thread creation, so a join failure leaves NO orphaned
@@ -356,10 +356,10 @@ describe('SessionController.start() — issue #5 (revised)', () => {
 // (The worker knows no rates — core prices the surcharge; the flag only
 // signals that it applies.) These tests pin the derivation directly, so
 // `deepgramMode` is the ONLY thing deciding the flag. The billing suite
-// (session-controller-billing.test.ts) separately proves that a false flag
+// (session-runner.billing.test.ts) separately proves that a false flag
 // means the `transcription` tick is never posted — together they close #36's
 // "No transcription CT charge for BYOK sessions".
-describe('SessionController.start() — BYOK transcription-billing gate (#36)', () => {
+describe('SessionRunner.start() — BYOK transcription-billing gate (#36)', () => {
   const HOSTED: CfgHostedConfig = {
     coreServerUrl: 'http://core:3001',
     coreServerToken: 'jwt-token',
@@ -367,17 +367,17 @@ describe('SessionController.start() — BYOK transcription-billing gate (#36)', 
     userId: 'user-1',
     size: 'small',
   }
-  const transcriptionBilledOf = (c: SessionController) =>
+  const transcriptionBilledOf = (c: SessionRunner) =>
     (c as unknown as { transcriptionBilled: boolean }).transcriptionBilled
   // start() arms an unref'd billing interval when cfg is present; clear it so
   // nothing lingers between tests.
-  const clearBillingTimer = (c: SessionController) => {
+  const clearBillingTimer = (c: SessionRunner) => {
     const t = (c as unknown as { billingTimer: NodeJS.Timeout | null }).billingTimer
     if (t) clearInterval(t)
   }
 
   it("does NOT bill the transcription surcharge for a BYOK session (user's own Deepgram key)", async () => {
-    const controller = new SessionController(
+    const controller = new SessionRunner(
       baseParams({ cfg: HOSTED, transcription: true, deepgramMode: 'byok', deepgramKey: 'sk-user-key' }),
     )
     await controller.start()
@@ -388,7 +388,7 @@ describe('SessionController.start() — BYOK transcription-billing gate (#36)', 
   })
 
   it('DOES bill the transcription surcharge on the platform Deepgram key', async () => {
-    const controller = new SessionController(
+    const controller = new SessionRunner(
       baseParams({ cfg: HOSTED, transcription: true, deepgramMode: 'platform', deepgramKey: null }),
     )
     await controller.start()
@@ -397,7 +397,7 @@ describe('SessionController.start() — BYOK transcription-billing gate (#36)', 
   })
 
   it('does NOT bill the surcharge when transcription is disabled, even on the platform key', async () => {
-    const controller = new SessionController(
+    const controller = new SessionRunner(
       baseParams({ cfg: HOSTED, transcription: false, deepgramMode: 'platform', deepgramKey: null }),
     )
     await controller.start()

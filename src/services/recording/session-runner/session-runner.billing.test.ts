@@ -1,5 +1,5 @@
 /**
- * Unit tests for SessionController's #120 mid-session insufficient-Crit-Coin
+ * Unit tests for SessionRunner's #120 mid-session insufficient-Crit-Coin
  * graceful stop (worker side).
  *
  * Contract under test (worker side of LOCKED #120):
@@ -57,7 +57,7 @@ jest.mock('@/services/discord/thread-poster.js', () => ({
   createRecordingThread: jest.fn(async () => 'thread-123'),
   // Honest to the cs#352 signature: postRecording resolves a boolean.
   // `undefined` here would silently exercise deliver()'s no-report path —
-  // the deliver-time report-back is covered in session-controller-deliver.test.ts.
+  // the deliver-time report-back is covered in session-runner.deliver.test.ts.
   postRecording: jest.fn(async () => true),
   tempDirOf: jest.fn(() => '/tmp'),
 }))
@@ -65,7 +65,7 @@ jest.mock('@/services/discord/thread-poster.js', () => ({
 import { tmpdir } from 'node:os'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
-import { SessionController, type SessionControllerParams } from '@/services/recording/session-controller.js'
+import { SessionRunner, type SessionRunnerParams } from '@/services/recording/session-runner/session-runner.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
@@ -116,7 +116,7 @@ function makeCore(insufficientByType: Partial<Record<'server_uptime' | 'transcri
 // at the ONE place the production signature actually demands it.
 type FakeCore = ReturnType<typeof makeCore>
 
-function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionControllerParams {
+function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRunnerParams {
   const client = fakeClient()
   return {
     recordingId: 'rec-1',
@@ -147,7 +147,7 @@ type Privates = {
   threadId: string | null
   insufficientStopFired: boolean
 }
-function priv(c: SessionController): Privates {
+function priv(c: SessionRunner): Privates {
   return c as unknown as Privates
 }
 
@@ -155,10 +155,10 @@ beforeEach(() => {
   jest.clearAllMocks()
 })
 
-describe('SessionController #120 — insufficient-Crit-Coin graceful stop', () => {
+describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
   it('402 on server_uptime → exactly one stop() + exactly one channel message', async () => {
     const core = makeCore({ server_uptime: true })
-    const controller = new SessionController(baseParams(core, HOSTED))
+    const controller = new SessionRunner(baseParams(core, HOSTED))
     // Wire a thread so the user-facing message has somewhere to land.
     priv(controller).threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
@@ -174,7 +174,7 @@ describe('SessionController #120 — insufficient-Crit-Coin graceful stop', () =
 
   it('the once-flag prevents a double-fire across two 402 ticks', async () => {
     const core = makeCore({ server_uptime: true })
-    const controller = new SessionController(baseParams(core, HOSTED))
+    const controller = new SessionRunner(baseParams(core, HOSTED))
     priv(controller).threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
@@ -191,7 +191,7 @@ describe('SessionController #120 — insufficient-Crit-Coin graceful stop', () =
 
   it('a 500/transient (insufficientCoins:false) does NOT stop and does NOT message', async () => {
     const core = makeCore({}) // every tick resolves insufficientCoins:false
-    const controller = new SessionController(baseParams(core, HOSTED))
+    const controller = new SessionRunner(baseParams(core, HOSTED))
     priv(controller).threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller), 'postBotMessage')
@@ -207,7 +207,7 @@ describe('SessionController #120 — insufficient-Crit-Coin graceful stop', () =
     // Force the transcription surcharge to be live + delivered so the tick
     // actually fires, and make ONLY the transcription tick report 402.
     const core = makeCore({ transcription: true, server_uptime: false })
-    const controller = new SessionController(baseParams(core, HOSTED))
+    const controller = new SessionRunner(baseParams(core, HOSTED))
     priv(controller).threadId = 'thread-123'
     ;(controller as unknown as { transcriptionBilled: boolean }).transcriptionBilled = true
     ;(controller as unknown as { transcriptionDelivered: boolean }).transcriptionDelivered = true
@@ -227,7 +227,7 @@ describe('SessionController #120 — insufficient-Crit-Coin graceful stop', () =
 
   it('self-host (no cfg) never bills and never stops', async () => {
     const core = makeCore({ server_uptime: true })
-    const controller = new SessionController(baseParams(core, undefined))
+    const controller = new SessionRunner(baseParams(core, undefined))
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
 
     await priv(controller).postBillingTicks(15, false)

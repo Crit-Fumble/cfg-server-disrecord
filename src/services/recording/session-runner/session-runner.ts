@@ -1,5 +1,5 @@
 /**
- * SessionController — per-recording orchestrator for the standalone container.
+ * SessionRunner — per-recording orchestrator for the standalone container.
  *
  * Owns one recording's full lifecycle: a {@link VoiceCapture} (Discord voice
  * connection), a {@link PcmCapture} (mp3-mix disk writer), a
@@ -168,7 +168,7 @@ interface OpenParagraph {
 
 export type SessionStatus = 'starting' | 'recording' | 'paused' | 'stopping' | 'stopped' | 'failed'
 
-export interface SessionControllerParams {
+export interface SessionRunnerParams {
   recordingId: string
   client: Client
   /** The worker's Discord REST calls: through core-server's relay when hosted. */
@@ -227,7 +227,7 @@ export interface SessionControllerParams {
   /** Test seam — see {@link LifecycleTimings}. */
   timings?: LifecycleTimings
   /**
-   * CFG-hosted config. Present ⇒ the controller wires billing ticks,
+   * CFG-hosted config. Present ⇒ the runner wires billing ticks,
    * consent-sync, and transcript phone-home. Absent ⇒ pure self-host.
    */
   cfg?: CfgHostedConfig
@@ -244,14 +244,14 @@ export interface SessionControllerParams {
   settingsStore: SettingsStore
   /**
    * Phone-home client. Always supplied; it is a no-op client when self-host
-   * (see {@link CoreServerClient}). The controller only wires the
+   * (see {@link CoreServerClient}). The runner only wires the
    * billing/consent/transcript paths when `cfg` is also present.
    */
   core: CoreServerClient
   logger: Logger
 }
 
-export class SessionController {
+export class SessionRunner {
   public readonly recordingId: string
   public readonly guildId: string
   public readonly voiceChannelId: string
@@ -259,7 +259,7 @@ export class SessionController {
 
   private status: SessionStatus = 'starting'
   private readonly logger: Logger
-  private readonly params: SessionControllerParams
+  private readonly params: SessionRunnerParams
 
   private tempDir = ''
   private consent!: ConsentManager
@@ -403,7 +403,7 @@ export class SessionController {
    */
   private readonly PARAGRAPH_MAX_CHARS = 1900
 
-  constructor(params: SessionControllerParams) {
+  constructor(params: SessionRunnerParams) {
     this.params = params
     this.recordingId = params.recordingId
     this.guildId = params.guildId
@@ -607,7 +607,7 @@ export class SessionController {
     // If the join fails, no thread or announcement exists yet (we join BEFORE
     // creating them), so there's no orphaned thread + "click to consent"
     // surface for a recording that never starts. We DO still need to detach
-    // the consent manager's interactionCreate listener — the controller is
+    // the consent manager's interactionCreate listener — the runner is
     // never committed to the registry on a start() throw, so runStop() (which
     // calls consent.stop()) never runs. Mark failed + tear down, then rethrow
     // so recording-service releases the registry slot.

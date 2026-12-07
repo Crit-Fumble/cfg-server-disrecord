@@ -60,9 +60,9 @@ import { tmpdir } from 'node:os'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import {
-  SessionController,
-  type SessionControllerParams,
-} from '@/services/recording/session-controller.js'
+  SessionRunner,
+  type SessionRunnerParams,
+} from '@/services/recording/session-runner/session-runner.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
 const silentLogger = {
@@ -72,7 +72,7 @@ const silentLogger = {
   debug: jest.fn(),
 } as never
 
-function baseParams(): SessionControllerParams {
+function baseParams(): SessionRunnerParams {
   const client = {
     on: jest.fn(),
     off: jest.fn(),
@@ -119,24 +119,24 @@ interface Privates {
   threadId: string | null
   speakerOpQueue: Map<string, Promise<void>>
 }
-const priv = (c: SessionController) => c as unknown as Privates
+const priv = (c: SessionRunner) => c as unknown as Privates
 
 function finalEvent(speakerId: string, transcript: string, speakerName = 'GM') {
   return { speakerId, speakerName, transcript, isRedacted: false, startSec: 0, endSec: 1, words: [] }
 }
 
 /** Let every queued per-speaker op settle. */
-async function drain(c: SessionController): Promise<void> {
+async function drain(c: SessionRunner): Promise<void> {
   await Promise.all(Array.from(priv(c).speakerOpQueue.values()))
   await Promise.resolve()
 }
 
 async function makeController(): Promise<{
-  controller: SessionController
+  controller: SessionRunner
   posts: string[]
   edits: Array<{ id: string; content: string }>
 }> {
-  const controller = new SessionController(baseParams())
+  const controller = new SessionRunner(baseParams())
   await controller.start()
   priv(controller).threadId = 'thread-123'
 

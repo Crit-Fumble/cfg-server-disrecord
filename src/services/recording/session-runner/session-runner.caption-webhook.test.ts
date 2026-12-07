@@ -54,12 +54,12 @@ import { join } from 'node:path'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { RecordingSession } from '@/services/recording/recording-session.js'
 import { SpeakerWebhookManager } from '@/services/discord/speaker-webhook.js'
-import { SessionController, type SessionControllerParams } from '@/services/recording/session-controller.js'
+import { SessionRunner, type SessionRunnerParams } from '@/services/recording/session-runner/session-runner.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
 const silentLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 
-function baseParams(): SessionControllerParams {
+function baseParams(): SessionRunnerParams {
   const client = {
     on: jest.fn(),
     off: jest.fn(),
@@ -109,14 +109,14 @@ interface Privates {
   editBotMessage(messageId: string, content: string): Promise<void>
   threadId: string | null
 }
-const priv = (c: SessionController) => c as unknown as Privates
+const priv = (c: SessionRunner) => c as unknown as Privates
 
 function speakerWebhook(id: string) {
   return { send: jest.fn(async () => ({ id })), editMessage: jest.fn(async () => undefined) }
 }
 
-async function started(): Promise<SessionController> {
-  const controller = new SessionController(baseParams())
+async function started(): Promise<SessionRunner> {
+  const controller = new SessionRunner(baseParams())
   await controller.start()
   priv(controller).threadId = 'thread-123'
   return controller
@@ -134,7 +134,7 @@ it('makes the speaker webhook manager before the session that hears speech', asy
 
 it("makes the speaker webhook manager over the session's rest, so a hosted recording's webhooks go through the relay", async () => {
   const params = baseParams()
-  await new SessionController(params).start()
+  await new SessionRunner(params).start()
   expect(SpeakerWebhookManager).toHaveBeenCalledWith(params.rest, 'tc-1', 'rec-1', silentLogger)
 })
 
@@ -170,7 +170,7 @@ it('edits a caption posted through the speaker webhook through that webhook', as
 it('posts and edits a caption as the bot through rest', async () => {
   const postMessage = jest.fn(async () => 'bot-9')
   const editMessage = jest.fn(async () => undefined)
-  const controller = new SessionController({ ...baseParams(), rest: { postMessage, editMessage } as never })
+  const controller = new SessionRunner({ ...baseParams(), rest: { postMessage, editMessage } as never })
   await controller.start()
   priv(controller).threadId = 'thread-123'
 
@@ -187,7 +187,7 @@ it('answers no message id when rest cannot post the caption, and a failed edit t
   const editMessage = jest.fn(async () => {
     throw new Error('relay down')
   })
-  const controller = new SessionController({ ...baseParams(), rest: { postMessage, editMessage } as never })
+  const controller = new SessionRunner({ ...baseParams(), rest: { postMessage, editMessage } as never })
   await controller.start()
   priv(controller).threadId = 'thread-123'
 
@@ -198,7 +198,7 @@ it('answers no message id when rest cannot post the caption, and a failed edit t
 it('names a speaker by their guild member, then their user, then their id, all through rest', async () => {
   const memberDisplayName = jest.fn(async () => 'Sir Mumbles')
   const readUser = jest.fn(async () => ({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' }))
-  const controller = new SessionController({ ...baseParams(), rest: { memberDisplayName, readUser } as never })
+  const controller = new SessionRunner({ ...baseParams(), rest: { memberDisplayName, readUser } as never })
   expect(await priv(controller).resolveSpeakerName('u-1')).toBe('Sir Mumbles')
   expect(memberDisplayName).toHaveBeenCalledWith('guild-1', 'u-1')
 
@@ -216,7 +216,7 @@ it('names a speaker by their guild member, then their user, then their id, all t
 
 it("takes a speaker's webhook avatar from rest, and none when rest cannot read them", async () => {
   const readUser = jest.fn(async () => ({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' }))
-  const controller = new SessionController({ ...baseParams(), rest: { readUser } as never })
+  const controller = new SessionRunner({ ...baseParams(), rest: { readUser } as never })
   expect(await priv(controller).resolveSpeakerAvatar('u-1')).toBe('https://cdn.example/a.png')
   readUser.mockRejectedValueOnce(new Error('relay down'))
   expect(await priv(controller).resolveSpeakerAvatar('u-1')).toBeNull()

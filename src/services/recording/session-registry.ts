@@ -4,7 +4,7 @@
  * The standalone counterpart of cfg-core-server's
  * `services/disrecord/session-store.ts`, trimmed to what the container needs:
  * no container ids, no host ports — the container IS the process, so a session
- * is just a live {@link SessionController} keyed by recordingId, with a
+ * is just a live {@link SessionRunner} keyed by recordingId, with a
  * guildId → recordingId index that enforces Discord's
  * one-voice-connection-per-bot-per-guild rule.
  *
@@ -12,7 +12,7 @@
  * cross-container `session-store` stays the global authority.)
  */
 
-import type { SessionController } from '@/services/recording/session-controller.js'
+import type { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 
 export class GuildConflictError extends Error {
   constructor(public readonly conflictingRecordingId: string) {
@@ -29,7 +29,7 @@ export class SessionNotFoundError extends Error {
 }
 
 export class SessionRegistry {
-  private readonly byRecording = new Map<string, SessionController>()
+  private readonly byRecording = new Map<string, SessionRunner>()
   private readonly byGuild = new Map<string, string>() // guildId → recordingId
 
   /**
@@ -45,10 +45,10 @@ export class SessionRegistry {
     this.byGuild.set(guildId, recordingId)
   }
 
-  /** Register a live session after its controller has started. */
-  commit(controller: SessionController): void {
-    this.byRecording.set(controller.recordingId, controller)
-    this.byGuild.set(controller.guildId, controller.recordingId)
+  /** Register a live session after its runner has started. */
+  commit(runner: SessionRunner): void {
+    this.byRecording.set(runner.recordingId, runner)
+    this.byGuild.set(runner.guildId, runner.recordingId)
   }
 
   /** Drop a guild reservation made by `reserve()` before `commit()`. */
@@ -60,25 +60,25 @@ export class SessionRegistry {
 
   /** Remove a session from both indexes. Idempotent. */
   remove(recordingId: string): void {
-    const controller = this.byRecording.get(recordingId)
-    if (!controller) return
+    const runner = this.byRecording.get(recordingId)
+    if (!runner) return
     this.byRecording.delete(recordingId)
-    if (this.byGuild.get(controller.guildId) === recordingId) {
-      this.byGuild.delete(controller.guildId)
+    if (this.byGuild.get(runner.guildId) === recordingId) {
+      this.byGuild.delete(runner.guildId)
     }
   }
 
-  get(recordingId: string): SessionController | null {
+  get(recordingId: string): SessionRunner | null {
     return this.byRecording.get(recordingId) ?? null
   }
 
-  getByGuild(guildId: string): SessionController | null {
+  getByGuild(guildId: string): SessionRunner | null {
     const recordingId = this.byGuild.get(guildId)
     if (!recordingId) return null
     return this.byRecording.get(recordingId) ?? null
   }
 
-  list(): SessionController[] {
+  list(): SessionRunner[] {
     return Array.from(this.byRecording.values())
   }
 

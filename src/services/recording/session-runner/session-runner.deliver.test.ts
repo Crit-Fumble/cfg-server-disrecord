@@ -1,5 +1,5 @@
 /**
- * SessionController.deliver() → attachment report-back orchestration (cs#352).
+ * SessionRunner.deliver() → attachment report-back orchestration (cs#352).
  *
  * Contract under test:
  *   - postRecording resolving TRUE (all parts landed in the thread) fires
@@ -64,7 +64,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import { postRecording } from '@/services/discord/thread-poster.js'
-import { SessionController, type SessionControllerParams } from '@/services/recording/session-controller.js'
+import { SessionRunner, type SessionRunnerParams } from '@/services/recording/session-runner/session-runner.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
 
@@ -110,7 +110,7 @@ function makeCore() {
 }
 type FakeCore = ReturnType<typeof makeCore>
 
-function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionControllerParams {
+function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRunnerParams {
   const client = fakeClient()
   return {
     recordingId: 'rec-1',
@@ -150,13 +150,13 @@ type Privates = {
   firstThreadMessageId: string | null
   consent: { consentedIds(): Set<string> }
 }
-function priv(c: SessionController): Privates {
+function priv(c: SessionRunner): Privates {
   return c as unknown as Privates
 }
 
 /** Wire the deliver() prerequisites start() would normally have set. */
-function armed(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionController {
-  const controller = new SessionController(baseParams(core, cfg))
+function armed(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRunner {
+  const controller = new SessionRunner(baseParams(core, cfg))
   priv(controller).threadId = 'thread-123'
   priv(controller).consent = { consentedIds: () => new Set<string>() }
   return controller
@@ -166,7 +166,7 @@ beforeEach(() => {
   jest.clearAllMocks()
 })
 
-describe('SessionController deliver() — attachment report-back (cs#352)', () => {
+describe('SessionRunner deliver() — attachment report-back (cs#352)', () => {
   it('reports attachmentUploaded:true (with the parent channel id) after a full post', async () => {
     postRecordingMock.mockResolvedValue(true)
     const core = makeCore()
@@ -209,11 +209,11 @@ describe('SessionController deliver() — attachment report-back (cs#352)', () =
   })
 })
 
-describe('SessionController deliver() — the rest the recording is posted through', () => {
+describe('SessionRunner deliver() — the rest the recording is posted through', () => {
   it('hands its own rest to postRecording, so the notices beside the upload are relayed when hosted', async () => {
     postRecordingMock.mockResolvedValue(true)
     const rest = { postMessage: jest.fn(async () => 'msg-2') }
-    const controller = new SessionController({ ...baseParams(makeCore(), undefined), rest: rest as never })
+    const controller = new SessionRunner({ ...baseParams(makeCore(), undefined), rest: rest as never })
     priv(controller).threadId = 'thread-123'
     priv(controller).consent = { consentedIds: () => new Set<string>() }
 
@@ -224,9 +224,9 @@ describe('SessionController deliver() — the rest the recording is posted throu
   })
 })
 
-describe('SessionController deliver() — Back to Top link', () => {
-  function withRest(postMessage: jest.Mock): SessionController {
-    const controller = new SessionController({
+describe('SessionRunner deliver() — Back to Top link', () => {
+  function withRest(postMessage: jest.Mock): SessionRunner {
+    const controller = new SessionRunner({
       ...baseParams(makeCore(), undefined),
       rest: { postMessage } as never,
     })

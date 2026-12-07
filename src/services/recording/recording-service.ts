@@ -5,13 +5,13 @@
  * slash-command handler. Owns the {@link SessionRegistry}, the
  * {@link OutputSink}, the bot client, and the resolved config; turns
  * "start / pause / resume / stop / status" requests into
- * {@link SessionController} lifecycle calls.
+ * {@link SessionRunner} lifecycle calls.
  *
  * The one-recording-per-guild lock lives here via SessionRegistry.reserve().
  */
 
 import { nanoid } from '@/utils/nanoid.js'
-import { SessionController, type EndPromptTrigger, type StopReason } from '@/services/recording/session-controller.js'
+import { SessionRunner, type EndPromptTrigger, type StopReason } from '@/services/recording/session-runner/session-runner.js'
 import { SessionRegistry, GuildConflictError, SessionNotFoundError } from '@/services/recording/session-registry.js'
 import { CoreServerClient } from '@/clients/core-server/core-server.js'
 import { createDiscordRest, type DiscordRest } from '@/clients/discord/rest/rest.js'
@@ -63,7 +63,7 @@ export class RecordingService {
   private readonly registry = new SessionRegistry()
   /**
    * Phone-home client. Constructed once from `config.cfg` — a no-op client
-   * when self-host. Shared by every SessionController this service spawns.
+   * when self-host. Shared by every SessionRunner this service spawns.
    */
   private readonly core: CoreServerClient
   /** Discord REST calls: through core-server when hosted, direct otherwise. */
@@ -143,7 +143,7 @@ export class RecordingService {
     const transcription =
       this.config.deepgramMode !== 'disabled' && (req.transcription ?? true)
 
-    const controller = new SessionController({
+    const runner = new SessionRunner({
       recordingId,
       client: this.client,
       rest: this.rest,
@@ -178,12 +178,12 @@ export class RecordingService {
     })
 
     try {
-      await controller.start()
+      await runner.start()
     } catch (err) {
       this.registry.release(req.guildId, recordingId)
       throw err
     }
-    this.registry.commit(controller)
+    this.registry.commit(runner)
     return recordingId
   }
 
@@ -211,7 +211,7 @@ export class RecordingService {
    * logged but not rethrown; the registry slot is always released so
    * subsequent starts in the same guild work.
    *
-   * Fire-and-forget (`void controller.stop()`) would let the HTTP endpoint
+   * Fire-and-forget (`void runner.stop()`) would let the HTTP endpoint
    * return immediately, core-server would then kill the container
    * mid-runStop, and the mp3 + VTT + Back-to-Top would never land in
    * Discord. So the endpoint blocks until delivery — caller-side timeout
@@ -219,9 +219,9 @@ export class RecordingService {
    * on stop latency.
    */
   async stop(recordingId: string): Promise<void> {
-    const controller = this.require(recordingId)
+    const runner = this.require(recordingId)
     try {
-      await controller.stop('control-stop')
+      await runner.stop('control-stop')
     } catch (err) {
       this.logger.error({ err, recordingId }, 'session stop failed')
     } finally {
@@ -240,17 +240,17 @@ export class RecordingService {
   }
 
   /** Snapshot of one session, or null when it isn't active. */
-  describe(recordingId: string): ReturnType<SessionController['describe']> | null {
+  describe(recordingId: string): ReturnType<SessionRunner['describe']> | null {
     return this.registry.get(recordingId)?.describe() ?? null
   }
 
   /** Snapshot of every active session. */
-  list(): Array<ReturnType<SessionController['describe']>> {
+  list(): Array<ReturnType<SessionRunner['describe']>> {
     return this.registry.list().map((c) => c.describe())
   }
 
   /** Active session for a guild, or null. Used by the slash handler. */
-  describeByGuild(guildId: string): ReturnType<SessionController['describe']> | null {
+  describeByGuild(guildId: string): ReturnType<SessionRunner['describe']> | null {
     return this.registry.getByGuild(guildId)?.describe() ?? null
   }
 
@@ -261,9 +261,9 @@ export class RecordingService {
 
   /** Sweep stale recording webhooks in the session's destination channel. */
   async sweepWebhooks(recordingId: string) {
-    const controller = this.registry.get(recordingId)
-    if (!controller) return null
-    return controller.sweepWebhooks()
+    const runner = this.registry.get(recordingId)
+    if (!runner) return null
+    return runner.sweepWebhooks()
   }
 
   /**
@@ -339,9 +339,9 @@ export class RecordingService {
     )
   }
 
-  private require(recordingId: string): SessionController {
-    const controller = this.registry.get(recordingId)
-    if (!controller) throw new SessionNotFoundError(recordingId)
-    return controller
+  private require(recordingId: string): SessionRunner {
+    const runner = this.registry.get(recordingId)
+    if (!runner) throw new SessionNotFoundError(recordingId)
+    return runner
   }
 }

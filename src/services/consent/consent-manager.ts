@@ -449,7 +449,7 @@ export class ConsentManager {
     const components = this.buildButtons()
     const target = threadId ?? this.textChannelId
     try {
-      // Return the message id — the session-controller anchors the
+      // Return the message id — the session runner anchors the
       // end-of-session "Back to Top" link on this so users can jump
       // back to the start of a multi-hour transcript in one click.
       return await this.sendTo(target, content, components)

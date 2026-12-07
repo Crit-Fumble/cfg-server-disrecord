@@ -19,8 +19,8 @@ type CapturedController = {
 }
 const controllers: CapturedController[] = []
 
-jest.mock('@/services/recording/session-controller.js', () => ({
-  SessionController: jest.fn().mockImplementation((params: Record<string, unknown>) => {
+jest.mock('@/services/recording/session-runner/session-runner.js', () => ({
+  SessionRunner: jest.fn().mockImplementation((params: Record<string, unknown>) => {
     const c: CapturedController & Record<string, unknown> = {
       params,
       recordingId: params.recordingId,

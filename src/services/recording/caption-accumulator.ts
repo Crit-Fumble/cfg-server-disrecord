@@ -1,7 +1,7 @@
 /**
  * CaptionAccumulator — the session's transcript record, with a bounded heap.
  *
- * `SessionController` collects every finalized utterance for the whole
+ * `SessionRunner` collects every finalized utterance for the whole
  * recording so post-processing can build the VTT at stop. Unbounded, that
  * array is a real heap-growth path on the smallest CT tier for a session
  * running to the 12hr cap (#6).
@@ -12,7 +12,7 @@
  *      field — one object per spoken word, each carrying start/end/confidence
  *      — and nothing downstream of the accumulator ever read them. `words` is
  *      consumed where it is produced: `RecordingSession` uses it to derive the
- *      utterance's duration before emitting, and `SessionController` forwards
+ *      utterance's duration before emitting, and `SessionRunner` forwards
  *      it to core-server per-utterance straight off the event. The VTT
  *      generator, the caption-derived pause finder and the post-process trim
  *      pass all work purely from speaker + text + start/end. So the retained
