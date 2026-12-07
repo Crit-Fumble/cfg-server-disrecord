@@ -26,14 +26,14 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1181.0",
-    "@aws-sdk/lib-storage": "^3.1181.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/lib-storage": "^3.1184.0",
     "@discordjs/opus": "^0.11.0",
     "@discordjs/voice": "^0.19.2",
     "@fastify/rate-limit": "^11.3.0",
     "discord.js": "^14.28.1",
     "fastify": "^5.12.8",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "libsodium-wrappers": "^0.8.4",
     "pino": "^10.4.0",
     "tweetnacl": "^1.0.3",
