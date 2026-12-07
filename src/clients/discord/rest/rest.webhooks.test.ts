@@ -4,7 +4,9 @@
  * when self-hosted. A send goes out under the speaker's name and avatar, into the recording thread.
  */
 import { CoreServerClient } from '@/clients/core-server/core-server.js'
-import { DirectDiscordRest, DiscordRestError, RelayDiscordRest } from '@/clients/discord/rest/rest.js'
+import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
+import { DiscordRestError } from '@/clients/discord/rest/errors.js'
 
 function relayOf(relayDiscord: jest.Mock) {
   return new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)

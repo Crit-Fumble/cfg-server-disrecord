@@ -56,7 +56,7 @@ import { RecordingSession } from '@/services/recording/recording-session.js'
 import { SpeakerWebhookManager } from '@/services/discord/speaker-webhook.js'
 import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 import { type SessionRunnerParams } from '@/services/recording/session-runner/params.js'
-import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const silentLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } as never
 

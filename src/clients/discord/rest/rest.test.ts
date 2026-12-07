@@ -10,12 +10,10 @@
  */
 import { ChannelType, DiscordAPIError } from 'discord.js'
 import { CoreServerClient, DiscordRelayError } from '@/clients/core-server/core-server.js'
-import {
-  createDiscordRest,
-  DirectDiscordRest,
-  DiscordRestError,
-  RelayDiscordRest,
-} from '@/clients/discord/rest/rest.js'
+import { createDiscordRest } from '@/clients/discord/rest/rest.js'
+import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
+import { DiscordRestError } from '@/clients/discord/rest/errors.js'
 
 function relayOf(relayDiscord: jest.Mock) {
   return new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)

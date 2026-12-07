@@ -4,7 +4,7 @@
  * asked for on every caption.
  */
 import { DiscordRelayError, type CoreServerClient } from '@/clients/core-server/core-server.js'
-import { RelayDiscordRest } from '@/clients/discord/rest/rest.js'
+import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
 
 const relayOf = (relayDiscord: jest.Mock) => new RelayDiscordRest({ relayDiscord } as unknown as CoreServerClient)
 const limitedBy = (seconds: number | null) => () => Promise.reject(new DiscordRelayError('rate_limited', 429, seconds))

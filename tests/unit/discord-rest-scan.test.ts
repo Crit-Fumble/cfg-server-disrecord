@@ -2,7 +2,7 @@
  * Every Discord REST call goes through DiscordRest (clients/discord/rest/rest.ts), so a hosted recording's calls reach
  * Discord through core-server. A new one written straight on discord.js fails here. What may stay direct, file by file:
  *
- *   - clients/discord/rest/rest.ts           the self-hosted implementation itself
+ *   - clients/discord/rest/direct.ts         the self-hosted implementation itself
  *   - clients/discord/gateway.ts and services/voice/voice-capture.ts: the gateway and the voice connection
  *   - clients/discord/voice-channel.ts       the voice channel discord.js already holds
  *   - services/discord/thread-poster.ts      the MP3 uploads (owner, 2026-11-27)
@@ -29,7 +29,7 @@ const REST_CALL = new RegExp(
 )
 
 const ALLOWED: Record<string, RegExp> = {
-  'clients/discord/rest/rest.ts': /./,
+  'clients/discord/rest/direct.ts': /./,
   'config/discord-endpoints.ts': /^discord\.com\/api$/,
   'clients/discord/voice-channel.ts': /^channels\.fetch\($/,
   'services/discord/thread-poster.ts': /^(?:channels\.fetch\(|GuildTextBasedChannel\)\.send\()$/,

@@ -10,7 +10,7 @@
  */
 
 import { ConsentManager } from '@/services/consent/consent-manager.js'
-import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const VOICE = 'voice-111'
 const TEXT = 'text-222'

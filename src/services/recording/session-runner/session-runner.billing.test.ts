@@ -68,7 +68,7 @@ import { join } from 'node:path'
 import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 import { type SessionRunnerParams } from '@/services/recording/session-runner/params.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
-import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const silentLogger = {
   info: jest.fn(),

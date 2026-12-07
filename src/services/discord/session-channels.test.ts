@@ -6,7 +6,8 @@
  */
 
 import { DiscordAPIError, HTTPError } from 'discord.js'
-import { DirectDiscordRest, RelayDiscordRest } from '@/clients/discord/rest/rest.js'
+import { RelayDiscordRest } from '@/clients/discord/rest/relay.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 import { DiscordRelayError, type CoreServerClient } from '@/clients/core-server/core-server.js'
 import { ChannelOutsideGuildError, resolveSessionChannels } from '@/services/discord/session-channels.js'
 

@@ -94,7 +94,7 @@ import { SessionRunner } from '@/services/recording/session-runner/session-runne
 import { type SessionRunnerParams, type StopReason } from '@/services/recording/session-runner/params.js'
 import { processRecording } from '@/services/recording/post-process.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
-import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const processRecordingMock = processRecording as unknown as jest.Mock
 

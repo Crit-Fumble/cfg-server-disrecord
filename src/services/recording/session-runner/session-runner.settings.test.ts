@@ -60,7 +60,7 @@ import { SessionRunner } from '@/services/recording/session-runner/session-runne
 import { type SessionRunnerParams } from '@/services/recording/session-runner/params.js'
 import { FileSettingsStore } from '@/services/settings/settings-store.js'
 import type { CoreServerClient } from '@/clients/core-server/core-server.js'
-import { DirectDiscordRest } from '@/clients/discord/rest/rest.js'
+import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
 const GUILD = '100000000000000001'
 const CHANNEL = '200000000000000002'
