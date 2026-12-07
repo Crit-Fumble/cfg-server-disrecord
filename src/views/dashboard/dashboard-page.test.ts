@@ -12,7 +12,7 @@
  * These tests are the parser the toolchain does not give us.
  */
 import vm from 'node:vm'
-import { DASHBOARD_HTML } from '@/views/dashboard-html.js'
+import { DASHBOARD_HTML } from '@/views/dashboard/dashboard-page.js'
 
 /** The page's inline script, as the browser would receive it. */
 function pageScript(): string {

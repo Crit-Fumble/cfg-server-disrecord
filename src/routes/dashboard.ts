@@ -28,7 +28,7 @@
 
 import type { FastifyInstance } from 'fastify'
 import { listGuilds, readDiagnostics, type BotDeps } from '@/controllers/bot/bot.js'
-import { DASHBOARD_HTML } from '@/views/dashboard-html.js'
+import { DASHBOARD_HTML } from '@/views/dashboard/dashboard-page.js'
 
 /**
  * Register the dashboard page and the two read-only endpoints it needs.
