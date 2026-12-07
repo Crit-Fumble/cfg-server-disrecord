@@ -26,7 +26,7 @@
  *                stale/cross-wired token, matching the claim shape
  *                `worker-token.ts` produces.
  *
- * This module returns a pure predicate; `control/server.ts` wires it into
+ * This module returns a pure predicate; `app.ts` wires it into
  * the Fastify `onRequest` hook.
  */
 
@@ -63,7 +63,7 @@ function safeEqual(a: string, b: string): boolean {
  *
  * Precedence: CFG-hosted JWT check wins when `cfg` is present; otherwise the
  * static-token check; otherwise (neither set) every request is allowed —
- * only safe on the 127.0.0.1 bind, which `control/server.ts` enforces for
+ * only safe on the 127.0.0.1 bind, which `app.ts` enforces for
  * exactly this case.
  */
 export function createControlAuthenticator(

@@ -12,7 +12,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { registerSettingsRoutes } from '@/settings/settings-routes.js'
+import { registerSettingsRoutes } from '@/routes/settings.js'
 import { FileSettingsStore } from '@/services/settings/settings-store.js'
 
 const GUILD = '100000000000000001'

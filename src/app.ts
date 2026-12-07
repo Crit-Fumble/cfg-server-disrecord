@@ -24,7 +24,7 @@
  *   POST /v1/recordings/:id/webhooks/sweep → delete stale cfg-resesh-rec-* webhooks
  *   GET  /healthz                  → { ok, botReady, activeRecordings }
  *
- * Settings (`settings/settings-routes.ts`) register here too — the container's
+ * Settings (`routes/settings.ts`) register here too — the container's
  * own guild/channel config, writable self-host and READ-ONLY when CFG-hosted.
  */
 
@@ -32,9 +32,9 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/services/recording/recording-service.js'
 import { VoiceJoinError } from '@/services/voice/voice-capture.js'
-import { registerDashboard } from '@/control/dashboard.js'
+import { registerDashboard } from '@/routes/dashboard.js'
 import { assertOpenSurfaceBindIsSafe } from '@/config/open-surface-bind.js'
-import { registerSettingsRoutes } from '@/settings/settings-routes.js'
+import { registerSettingsRoutes } from '@/routes/settings.js'
 import type { SettingsStore } from '@/services/settings/settings-store.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
 import type { ControlAuthResult } from '@/plugins/control-auth.js'
@@ -75,7 +75,7 @@ export interface ControlServerParams {
   settingsStore: SettingsStore
   /**
    * Refuse settings WRITES. True when CFG-hosted, where core-server owns the
-   * file — see the single-writer note in `settings/settings-routes.ts`.
+   * file — see the single-writer note in `routes/settings.ts`.
    */
   settingsReadOnly: boolean
   /**

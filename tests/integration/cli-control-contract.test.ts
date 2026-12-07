@@ -9,7 +9,7 @@
  */
 import type { AddressInfo } from 'node:net'
 import type { FastifyInstance } from 'fastify'
-import { startControlServer } from '@/control/server.js'
+import { startControlServer } from '@/app.js'
 import { createControlAuthenticator } from '@/plugins/control-auth.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
 import { logger } from '@/clients/logger/logger.js'

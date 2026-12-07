@@ -5,7 +5,7 @@
  *   POST /v1/recordings forwards scheduledEndAt + discordEventId to the service
  */
 import type { FastifyInstance } from 'fastify'
-import { startControlServer } from '@/control/server.js'
+import { startControlServer } from '@/app.js'
 import { createControlAuthenticator } from '@/plugins/control-auth.js'
 import { SessionNotFoundError } from '@/services/recording/recording-service.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
