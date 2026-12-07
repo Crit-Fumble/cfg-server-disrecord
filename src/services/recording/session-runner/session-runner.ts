@@ -43,6 +43,7 @@ import { BillingClock } from '@/services/recording/session-runner/billing.js'
 import { CaptionThread } from '@/services/recording/session-runner/caption-thread.js'
 import { speakerName } from '@/services/recording/session-runner/speakers.js'
 import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
+import { reportEnded, reportParticipants, reportThread } from '@/services/recording/session-runner/reports.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export class SessionRunner {
@@ -309,7 +310,7 @@ export class SessionRunner {
       // Late joiner is in the room — put them on core's participant roster.
       // Unconditional, and separate from consent: the roster is what lets
       // them reach this session's recording afterwards.
-      onParticipant: (userId) => this.reportParticipants([userId]),
+      onParticipant: (userId) => reportParticipants(p, [userId]),
       // Who is left in the room, on every join/leave — the empty-channel clock.
       onOccupancyChanged: (humanIds) => this.sessionEnd.onOccupancy(humanIds),
       logger: this.logger,
@@ -393,7 +394,7 @@ export class SessionRunner {
       )
       // Report it home so core-server can hand it back on the next start (and
       // address the thread itself). No-op in self-host.
-      if (this.threadId) void this.reportThread(this.threadId, p.textChannelId)
+      if (this.threadId) void reportThread(p, this.threadId, p.textChannelId)
     }
     // Wire the thread id into the consent manager. This ALSO flushes any
     // prompts that the voice listeners queued during the join→now window:
@@ -414,7 +415,7 @@ export class SessionRunner {
     // Same list, other half of the fix: everyone in the room at start goes on
     // core's participant roster. Late joiners are added as they arrive, via
     // VoiceCapture's onParticipant.
-    this.reportParticipants(threadMembers)
+    reportParticipants(p, threadMembers)
 
     // Post the session-start announcement INSIDE the (private) thread —
     // pings the invoker (if any) + every voice member so they all get a
@@ -499,37 +500,6 @@ export class SessionRunner {
     // Skip the paused span so the next chunk isn't buried under pause silence.
     this.chunkRecorder?.onResume()
     this.logger.info({ recordingId: this.recordingId }, 'recording resumed')
-  }
-
-  /**
-   * Apply a consent update pushed by core-server (CFG-hosted only). No-op
-   * when this session has no consent-sync wired (self-host).
-   */
-  /**
-   * Tell core-server which thread this recording is using. Fire-and-forget:
-   * the core client is a no-op in self-host, and a failure only costs thread
-   * reuse on the NEXT start, never this recording.
-   */
-  /**
-   * Put a set of Discord users on core's participant roster for this
-   * session. No-op in self-host (no core to tell). Fire-and-forget: the
-   * client swallows its own failures, so this never delays voice handling
-   * or the start path.
-   */
-  private reportParticipants(discordUserIds: string[]): void {
-    if (!this.params.cfg) return
-    void this.params.core.postParticipants(discordUserIds)
-  }
-
-  private async reportThread(
-    threadId: string,
-    parentChannelId: string | null,
-    attachmentUploaded?: boolean,
-  ): Promise<void> {
-    if (!this.params.cfg) return
-    await this.params.core.postRecordingThread(threadId, parentChannelId, attachmentUploaded).catch((err: unknown) => {
-      this.logger.warn({ err, recordingId: this.recordingId, threadId }, 'thread report failed')
-    })
   }
 
   /**
@@ -688,7 +658,7 @@ export class SessionRunner {
       // Close the loop with the platform — the report that was missing when
       // a kicked bot ended cleanly and core kept the session "active" for
       // days. Time-bounded + best-effort inside the client; never throws.
-      await this.reportEnded(reason, durationMs)
+      await reportEnded(this.params, reason, durationMs)
       try {
         this.params.onStopped?.(reason)
       } catch (err) {
@@ -703,13 +673,6 @@ export class SessionRunner {
    */
   promptEnd(trigger: EndPromptTrigger): Promise<void> {
     return this.sessionEnd.promptEnd(trigger)
-  }
-
-  private async reportEnded(reason: StopReason, durationMs: number | undefined): Promise<void> {
-    if (!this.params.cfg) return
-    await this.params.core.postRecordingEnded(reason, durationMs).catch((err: unknown) => {
-      this.logger.warn({ err, recordingId: this.recordingId, reason }, 'recording-ended report failed')
-    })
   }
 
   /** The parent channel's webhooks, sorted by owner, for the control API's audit. Null without MANAGE_WEBHOOKS. */
@@ -813,7 +776,7 @@ export class SessionRunner {
     // omitting it would silently null the stored parent. Best-effort via
     // reportThread (warn-and-continue): a failed report never fails delivery.
     if (posted) {
-      await this.reportThread(this.threadId, p.textChannelId, true)
+      await reportThread(p, this.threadId, p.textChannelId, true)
     }
 
     // End-of-session "Back to Top" link. Anchors on the session-start
