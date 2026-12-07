@@ -10,7 +10,7 @@
  * The one-recording-per-guild lock lives here via SessionRegistry.reserve().
  */
 
-import { nanoid } from '@/recording/nanoid.js'
+import { nanoid } from '@/utils/nanoid.js'
 import { SessionController, type EndPromptTrigger, type StopReason } from '@/recording/session-controller.js'
 import { SessionRegistry, GuildConflictError, SessionNotFoundError } from '@/recording/session-registry.js'
 import { CoreServerClient } from '@/phone-home/core-client.js'

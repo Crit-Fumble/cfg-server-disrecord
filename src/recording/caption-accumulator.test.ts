@@ -9,7 +9,7 @@
  */
 
 import { CaptionAccumulator, DEFAULT_MAX_CAPTIONS } from '@/recording/caption-accumulator.js'
-import { generateVtt } from '@/recording/vtt-generator.js'
+import { generateVtt } from '@/utils/vtt-generator.js'
 import type { Logger } from '@/logger.js'
 
 function stubLogger(): Logger & { warnings: unknown[][] } {

@@ -9,7 +9,7 @@
 
 import { stat, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { generateVtt } from '@/recording/vtt-generator.js'
+import { generateVtt } from '@/utils/vtt-generator.js'
 import { buildFfmpegArgs, runFfmpeg, probeDuration } from '@/recording/ffmpeg.js'
 import { findPausesFromSilenceDetect } from '@/recording/audio-splitter.js'
 import type { RecordingResult } from '@/recording/pcm-capture.js'

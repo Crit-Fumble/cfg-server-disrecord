@@ -26,7 +26,7 @@ import {
   padSilenceAndAppend,
   PCM_BYTES_PER_MS,
   type SilencePadState,
-} from '@/recording/pcm-silence-pad.js'
+} from '@/utils/pcm-silence-pad.js'
 import type { ConsentManager } from '@/consent/consent-manager.js'
 import type { Logger } from '@/logger.js'
 
