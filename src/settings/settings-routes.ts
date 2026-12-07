@@ -67,6 +67,7 @@ import {
   type AccessGrant,
   type SettingsStore,
 } from '@/services/settings/settings-store.js'
+import { isSnowflake } from '@/utils/snowflake.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export interface SettingsRoutesOptions {
@@ -76,11 +77,6 @@ export interface SettingsRoutesOptions {
    */
   readOnly: boolean
   logger: Logger
-}
-
-/** Discord snowflake. Path params are untrusted input. */
-function isSnowflake(value: string): boolean {
-  return /^\d{1,20}$/.test(value)
 }
 
 const READ_ONLY_BODY = {

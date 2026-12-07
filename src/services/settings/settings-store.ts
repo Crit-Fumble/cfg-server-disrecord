@@ -67,6 +67,7 @@
 
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { isSnowflake } from '@/utils/snowflake.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 /**
@@ -299,11 +300,6 @@ function isEmptyWorld(world: GuildWorld): boolean {
     Object.keys(world.scenes ?? {}).length === 0 &&
     (world.grants?.length ?? 0) === 0
   )
-}
-
-/** Discord snowflake shape. Keys come from untrusted input, so validate them. */
-function isSnowflake(value: string): boolean {
-  return /^\d{1,20}$/.test(value)
 }
 
 /**
