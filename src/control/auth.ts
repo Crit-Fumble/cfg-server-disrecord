@@ -32,7 +32,7 @@
 
 import { timingSafeEqual } from 'node:crypto'
 import { decodeJwt } from 'jose'
-import type { CfgHostedConfig } from '../config.js'
+import type { CfgHostedConfig } from '@/config.js'
 
 /** Worker scope claim — must match core-server's `DISRECORD_WORKER_SCOPE`. */
 export const DISRECORD_WORKER_SCOPE = 'disrecord-worker' as const

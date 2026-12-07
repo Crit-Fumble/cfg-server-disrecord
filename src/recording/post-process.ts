@@ -9,14 +9,14 @@
 
 import { stat, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { generateVtt } from './vtt-generator.js'
-import { buildFfmpegArgs, runFfmpeg, probeDuration } from './ffmpeg.js'
-import { findPausesFromSilenceDetect } from './audio-splitter.js'
-import type { RecordingResult } from './pcm-capture.js'
-import type { CaptionEntry } from './caption-types.js'
-import type { OutputSink, RecordingMeta } from './output-sink.js'
-import type { Logger } from '../logger.js'
-import { logScratchUsageBeforeMix } from './scratch-telemetry.js'
+import { generateVtt } from '@/recording/vtt-generator.js'
+import { buildFfmpegArgs, runFfmpeg, probeDuration } from '@/recording/ffmpeg.js'
+import { findPausesFromSilenceDetect } from '@/recording/audio-splitter.js'
+import type { RecordingResult } from '@/recording/pcm-capture.js'
+import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { OutputSink, RecordingMeta } from '@/recording/output-sink.js'
+import type { Logger } from '@/logger.js'
+import { logScratchUsageBeforeMix } from '@/recording/scratch-telemetry.js'
 
 /** Silence longer than this at the start/end of the mix is trimmed to a 1s buffer. */
 const SILENCE_TRIM_BUFFER_SEC = 1

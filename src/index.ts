@@ -12,20 +12,20 @@
  * The Docker default CMD is `serve`.
  */
 
-import { logger } from './logger.js'
+import { logger } from '@/logger.js'
 
 async function main(): Promise<void> {
   const mode = (process.argv[2] ?? 'serve').toLowerCase()
 
   if (mode === 'serve') {
-    const { resolveStandaloneConfig } = await import('./config.js')
-    const { startStandalone } = await import('./standalone.js')
+    const { resolveStandaloneConfig } = await import('@/config.js')
+    const { startStandalone } = await import('@/standalone.js')
     await startStandalone(resolveStandaloneConfig())
     return
   }
 
   // Everything else (status / start / stop) → CLI.
-  const { runCli } = await import('./cli.js')
+  const { runCli } = await import('@/cli.js')
   await runCli(process.argv.slice(2))
 }
 

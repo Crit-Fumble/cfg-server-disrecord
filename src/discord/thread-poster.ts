@@ -16,7 +16,7 @@ import {
   type Client,
   type GuildTextBasedChannel,
 } from 'discord.js'
-import type { DiscordRest } from './discord-rest.js'
+import type { DiscordRest } from '@/discord/discord-rest.js'
 import {
   DISCORD_MAX_PART_BYTES,
   MIN_SEGMENT_SECONDS,
@@ -24,11 +24,11 @@ import {
   findPausesFromSilenceDetect,
   planSplitPoints,
   splitMp3AtBreakpoints,
-} from '../recording/audio-splitter.js'
-import { generateVtt } from '../recording/vtt-generator.js'
-import type { CaptionEntry } from '../recording/caption-types.js'
-import type { PostProcessResult } from '../recording/post-process.js'
-import type { Logger } from '../logger.js'
+} from '@/recording/audio-splitter.js'
+import { generateVtt } from '@/recording/vtt-generator.js'
+import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { PostProcessResult } from '@/recording/post-process.js'
+import type { Logger } from '@/logger.js'
 
 /**
  * Pick the next free thread name in the `base` / `base N` family.

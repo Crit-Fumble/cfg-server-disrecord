@@ -5,7 +5,7 @@
  * Non-consenting speakers show as [redacted] in captions.
  */
 
-import type { CaptionEntry } from './caption-types.js'
+import type { CaptionEntry } from '@/recording/caption-types.js'
 
 /**
  * Generate a WebVTT string from caption entries.

@@ -49,8 +49,8 @@
  * caller should fall back to posting via the bot's own user.
  */
 
-import type { Logger } from '../logger.js'
-import type { ChannelInfo, DiscordRest, WebhookRef } from './discord-rest.js'
+import type { Logger } from '@/logger.js'
+import type { ChannelInfo, DiscordRest, WebhookRef } from '@/discord/discord-rest.js'
 
 /** Discord per-channel webhook cap (shared across all integrations). */
 const MAX_WEBHOOKS_PER_CHANNEL = 15

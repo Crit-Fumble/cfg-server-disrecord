@@ -37,7 +37,7 @@
 
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { Logger } from '../logger.js'
+import type { Logger } from '@/logger.js'
 
 export type PersistentConsentStatus = 'opted-in' | 'opted-out'
 

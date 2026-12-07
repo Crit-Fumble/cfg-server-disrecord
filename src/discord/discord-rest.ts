@@ -25,7 +25,7 @@ import {
   type TextChannel,
   type Webhook,
 } from 'discord.js'
-import { DiscordRelayError, type CoreServerClient } from '../phone-home/core-client.js'
+import { DiscordRelayError, type CoreServerClient } from '@/phone-home/core-client.js'
 
 /** Discord answered a call with a failure, or the relay could not carry it. */
 export class DiscordRestError extends Error {

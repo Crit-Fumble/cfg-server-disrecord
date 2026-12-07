@@ -21,7 +21,7 @@
 
 import { EventEmitter } from 'node:events'
 import { WebSocket } from 'ws'
-import type { DeepgramStreamOptions, DeepgramResult, DeepgramUtteranceEnd, TranscriptEvent } from './types.js'
+import type { DeepgramStreamOptions, DeepgramResult, DeepgramUtteranceEnd, TranscriptEvent } from '@/deepgram/types.js'
 
 /**
  * A Deepgram credential plus its `Authorization` scheme. Static API keys

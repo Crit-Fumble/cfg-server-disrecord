@@ -16,7 +16,7 @@
  */
 
 import { stat, statfs } from 'node:fs/promises'
-import type { Logger } from '../logger.js'
+import type { Logger } from '@/logger.js'
 
 export interface ScratchUsage {
   /** Total bytes of the per-speaker PCM inputs to the mix. */

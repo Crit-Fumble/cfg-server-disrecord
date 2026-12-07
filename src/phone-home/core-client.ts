@@ -39,8 +39,8 @@
  * installationId claim, HS256, signed with core-server's AUTH_SECRET.
  */
 
-import type { CfgHostedConfig } from '../config.js'
-import type { Logger } from '../logger.js'
+import type { CfgHostedConfig } from '@/config.js'
+import type { Logger } from '@/logger.js'
 
 /**
  * The per-session policy core serves at recording start: the consent set and

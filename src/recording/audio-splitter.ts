@@ -8,9 +8,9 @@
 import { spawn } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ffmpegPath, FFMPEG_TIMEOUT_MS, runFfmpeg } from './ffmpeg.js'
-import { logger as rootLogger } from '../logger.js'
-import type { CaptionEntry } from './caption-types.js'
+import { ffmpegPath, FFMPEG_TIMEOUT_MS, runFfmpeg } from '@/recording/ffmpeg.js'
+import { logger as rootLogger } from '@/logger.js'
+import type { CaptionEntry } from '@/recording/caption-types.js'
 
 const logger = rootLogger.child({ module: 'audio-splitter' })
 

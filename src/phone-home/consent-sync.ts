@@ -25,9 +25,9 @@
  * branch to maintain here.
  */
 
-import type { ConsentManager } from '../consent/consent-manager.js'
-import type { CoreServerClient } from './core-client.js'
-import type { Logger } from '../logger.js'
+import type { ConsentManager } from '@/consent/consent-manager.js'
+import type { CoreServerClient } from '@/phone-home/core-client.js'
+import type { Logger } from '@/logger.js'
 
 export interface ConsentSyncParams {
   consent: ConsentManager

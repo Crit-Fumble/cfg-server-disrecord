@@ -15,7 +15,7 @@
  * commands (e.g. ReSesh) drives the container over this same API.
  */
 
-import { logger } from './logger.js'
+import { logger } from '@/logger.js'
 
 function controlBase(): { url: string; token?: string } {
   const port = process.env.CONTROL_PORT ?? '8080'
@@ -34,8 +34,8 @@ async function controlFetch(path: string, init: RequestInit = {}): Promise<Respo
 }
 
 async function cmdServe(): Promise<void> {
-  const { resolveStandaloneConfig } = await import('./config.js')
-  const { startStandalone } = await import('./standalone.js')
+  const { resolveStandaloneConfig } = await import('@/config.js')
+  const { startStandalone } = await import('@/standalone.js')
   await startStandalone(resolveStandaloneConfig())
 }
 

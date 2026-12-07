@@ -30,14 +30,14 @@
 
 import Fastify, { type FastifyInstance } from 'fastify'
 import rateLimit from '@fastify/rate-limit'
-import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '../recording/recording-service.js'
-import { VoiceJoinError } from '../gateway/voice-capture.js'
-import { assertOpenSurfaceBindIsSafe, registerDashboard } from './dashboard.js'
-import { registerSettingsRoutes } from '../settings/settings-routes.js'
-import type { SettingsStore } from '../settings/settings-store.js'
-import type { RecordingService } from '../recording/recording-service.js'
-import type { ControlAuthResult } from './auth.js'
-import type { Logger } from '../logger.js'
+import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/recording/recording-service.js'
+import { VoiceJoinError } from '@/gateway/voice-capture.js'
+import { assertOpenSurfaceBindIsSafe, registerDashboard } from '@/control/dashboard.js'
+import { registerSettingsRoutes } from '@/settings/settings-routes.js'
+import type { SettingsStore } from '@/settings/settings-store.js'
+import type { RecordingService } from '@/recording/recording-service.js'
+import type { ControlAuthResult } from '@/control/auth.js'
+import type { Logger } from '@/logger.js'
 
 /** Requests per client address per minute, far above what core-server sends a worker. */
 export const CONTROL_REQUESTS_PER_MINUTE = 300

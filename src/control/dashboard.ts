@@ -27,8 +27,8 @@
  */
 
 import type { FastifyInstance } from 'fastify'
-import type { RecordingService } from '../recording/recording-service.js'
-import { DASHBOARD_HTML } from './dashboard-html.js'
+import type { RecordingService } from '@/recording/recording-service.js'
+import { DASHBOARD_HTML } from '@/control/dashboard-html.js'
 
 /**
  * Refuse to serve the dashboard on a non-loopback bind without a

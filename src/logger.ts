@@ -6,8 +6,8 @@
  * alone does not survive the container (see log-file-destination.ts).
  */
 import pino from 'pino'
-import { openLogFileDestination } from './log-file-destination.js'
-import { scrubbedErrSerializer } from './log-scrub.js'
+import { openLogFileDestination } from '@/log-file-destination.js'
+import { scrubbedErrSerializer } from '@/log-scrub.js'
 
 const level = process.env.LOG_LEVEL ?? 'info'
 const mode = (process.env.DISRECORD_MODE_HINT ?? '?').slice(0, 16)

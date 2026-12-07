@@ -67,7 +67,7 @@
 
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { Logger } from '../logger.js'
+import type { Logger } from '@/logger.js'
 
 /**
  * Operational config for one voice channel — what the container needs to run a

@@ -8,13 +8,13 @@
  * static key — platform mode mints a short-lived grant token per websocket.
  */
 
-export { DeepgramStreamingClient } from './client.js'
-export type { DeepgramStreamOptions, TranscriptEvent, DeepgramWord } from './types.js'
-export type { DeepgramCredential, DeepgramTokenProvider } from './client.js'
-export { buildDeepgramTokenProvider } from './token-provider.js'
+export { DeepgramStreamingClient } from '@/deepgram/client.js'
+export type { DeepgramStreamOptions, TranscriptEvent, DeepgramWord } from '@/deepgram/types.js'
+export type { DeepgramCredential, DeepgramTokenProvider } from '@/deepgram/client.js'
+export { buildDeepgramTokenProvider } from '@/deepgram/token-provider.js'
 
-import { DeepgramStreamingClient, type DeepgramTokenProvider } from './client.js'
-import type { DeepgramStreamOptions } from './types.js'
+import { DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/client.js'
+import type { DeepgramStreamOptions } from '@/deepgram/types.js'
 
 /**
  * Create a new Deepgram streaming client. One per speaker per session. The

@@ -11,9 +11,9 @@
  *   disabled — there is no provider; transcription is off entirely.
  */
 
-import type { DeepgramCredential, DeepgramTokenProvider } from './client.js'
-import type { CoreServerClient } from '../phone-home/core-client.js'
-import type { Logger } from '../logger.js'
+import type { DeepgramCredential, DeepgramTokenProvider } from '@/deepgram/client.js'
+import type { CoreServerClient } from '@/phone-home/core-client.js'
+import type { Logger } from '@/logger.js'
 
 /**
  * Build the token provider for a recording session. Returns `null` when

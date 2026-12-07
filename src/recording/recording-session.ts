@@ -12,9 +12,9 @@
  * class's onSpeakerStart/onSpeakerData/onSpeakerEnd methods.
  */
 
-import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '../deepgram/index.js'
-import type { DeepgramWord } from '../deepgram/types.js'
-import type { Logger } from '../logger.js'
+import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/deepgram/index.js'
+import type { DeepgramWord } from '@/deepgram/types.js'
+import type { Logger } from '@/logger.js'
 
 /** Deepgram expects PCM at this sample rate (matches Discord Opus output). */
 export const OPUS_SAMPLE_RATE = 48_000

@@ -12,7 +12,7 @@
  * cross-container `session-store` stays the global authority.)
  */
 
-import type { SessionController } from './session-controller.js'
+import type { SessionController } from '@/recording/session-controller.js'
 
 export class GuildConflictError extends Error {
   constructor(public readonly conflictingRecordingId: string) {

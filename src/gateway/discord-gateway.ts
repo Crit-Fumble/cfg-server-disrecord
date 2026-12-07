@@ -17,8 +17,8 @@
  */
 
 import { Client, GatewayIntentBits, Routes } from 'discord.js'
-import type { DiscordEndpoints } from '../discord/endpoints.js'
-import type { Logger } from '../logger.js'
+import type { DiscordEndpoints } from '@/discord/endpoints.js'
+import type { Logger } from '@/logger.js'
 
 const READY_TIMEOUT_MS = 30_000
 

@@ -38,8 +38,8 @@
  * moving parts; revisit if a real session is ever observed near the cap.
  */
 
-import type { CaptionEntry } from './caption-types.js'
-import type { Logger } from '../logger.js'
+import type { CaptionEntry } from '@/recording/caption-types.js'
+import type { Logger } from '@/logger.js'
 
 /**
  * Fail-safe ceiling on retained utterances. See the class doc for the

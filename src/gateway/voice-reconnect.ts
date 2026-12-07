@@ -31,7 +31,7 @@
  * and fast retries are exactly what makes a two-second blip invisible.
  */
 
-import type { Logger } from '../logger.js'
+import type { Logger } from '@/logger.js'
 
 export interface VoiceReconnectDeps {
   /**

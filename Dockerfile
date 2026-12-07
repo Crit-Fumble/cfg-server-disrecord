@@ -47,6 +47,7 @@ RUN npm_config_build_from_source=true npm rebuild @discordjs/opus
 FROM deps AS builder
 
 COPY tsconfig.json ./
+COPY scripts/check-dist-aliases.mjs ./scripts/
 COPY src ./src
 RUN npm run build
 

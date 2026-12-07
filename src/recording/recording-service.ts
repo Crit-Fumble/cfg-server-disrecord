@@ -10,19 +10,19 @@
  * The one-recording-per-guild lock lives here via SessionRegistry.reserve().
  */
 
-import { nanoid } from './nanoid.js'
-import { SessionController, type EndPromptTrigger, type StopReason } from './session-controller.js'
-import { SessionRegistry, GuildConflictError, SessionNotFoundError } from './session-registry.js'
-import { CoreServerClient } from '../phone-home/core-client.js'
-import { createDiscordRest, type DiscordRest } from '../discord/discord-rest.js'
-import type { SettingsStore } from '../settings/settings-store.js'
-import type { InteractionDelivery } from '../gateway/interaction-delivery.js'
-import { isVoiceChannelType } from '../discord/voice-channel.js'
-import { ChannelOutsideGuildError, resolveSessionChannels } from '../discord/session-channels.js'
+import { nanoid } from '@/recording/nanoid.js'
+import { SessionController, type EndPromptTrigger, type StopReason } from '@/recording/session-controller.js'
+import { SessionRegistry, GuildConflictError, SessionNotFoundError } from '@/recording/session-registry.js'
+import { CoreServerClient } from '@/phone-home/core-client.js'
+import { createDiscordRest, type DiscordRest } from '@/discord/discord-rest.js'
+import type { SettingsStore } from '@/settings/settings-store.js'
+import type { InteractionDelivery } from '@/gateway/interaction-delivery.js'
+import { isVoiceChannelType } from '@/discord/voice-channel.js'
+import { ChannelOutsideGuildError, resolveSessionChannels } from '@/discord/session-channels.js'
 import type { Client } from 'discord.js'
-import type { OutputSink } from './output-sink.js'
-import type { StandaloneConfig } from '../config.js'
-import type { Logger } from '../logger.js'
+import type { OutputSink } from '@/recording/output-sink.js'
+import type { StandaloneConfig } from '@/config.js'
+import type { Logger } from '@/logger.js'
 
 export { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError }
 

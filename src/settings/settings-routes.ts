@@ -66,8 +66,8 @@ import {
   SettingsWriteError,
   type AccessGrant,
   type SettingsStore,
-} from './settings-store.js'
-import type { Logger } from '../logger.js'
+} from '@/settings/settings-store.js'
+import type { Logger } from '@/logger.js'
 
 export interface SettingsRoutesOptions {
   /**

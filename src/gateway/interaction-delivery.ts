@@ -36,8 +36,8 @@
  * even if it wanted to. This check is therefore self-host only.
  */
 
-import { DEFAULT_DISCORD_API_BASE } from '../discord/endpoints.js'
-import type { Logger } from '../logger.js'
+import { DEFAULT_DISCORD_API_BASE } from '@/discord/endpoints.js'
+import type { Logger } from '@/logger.js'
 
 export interface InteractionDelivery {
   /** `gateway` — clicks reach us. `http` — they go to `endpointUrl` instead. */
