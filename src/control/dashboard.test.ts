@@ -9,7 +9,7 @@
 import type { FastifyInstance } from 'fastify'
 import { startControlServer } from '@/control/server.js'
 import { assertOpenSurfaceBindIsSafe } from '@/control/dashboard.js'
-import { createControlAuthenticator } from '@/control/auth.js'
+import { createControlAuthenticator } from '@/plugins/control-auth.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
 import { logger } from '@/clients/logger/logger.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'

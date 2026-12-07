@@ -28,7 +28,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startControlServer } from '@/control/server.js'
-import { createControlAuthenticator } from '@/control/auth.js'
+import { createControlAuthenticator } from '@/plugins/control-auth.js'
 import { testSettingsStore } from '@tests/helpers/settings.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 
@@ -37,7 +37,7 @@ const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64ur
 /**
  * The CFG-hosted bearer must be a DECODABLE JWT carrying the right scope and
  * installationId — `createControlAuthenticator` bytecompares it AND runs
- * `decodeJwt` on it (auth.ts). A plain string fails that, so the test would
+ * `decodeJwt` on it (control-auth.ts). A plain string fails that, so the test would
  * authenticate on almost no route and scan nothing but 401 bodies. The
  * signature is never verified (the container holds
  * no AUTH_SECRET), so a hand-built token is enough.

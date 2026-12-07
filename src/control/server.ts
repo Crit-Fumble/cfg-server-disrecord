@@ -5,7 +5,7 @@
  *   Self-host  — `127.0.0.1`. Auth is the static `CONTROL_TOKEN` (or open
  *                when unset; acceptable on a localhost bind).
  *   CFG-hosted — `0.0.0.0`, so core-server can reach the published port.
- *                Auth is the per-session JWT (see `control/auth.ts`).
+ *                Auth is the per-session JWT (see `plugins/control-auth.ts`).
  *
  * API:
  *   POST /v1/recordings            { guildId, voiceChannelId, textChannelId?, transcription?, threadId?,
@@ -36,7 +36,7 @@ import { assertOpenSurfaceBindIsSafe, registerDashboard } from '@/control/dashbo
 import { registerSettingsRoutes } from '@/settings/settings-routes.js'
 import type { SettingsStore } from '@/services/settings/settings-store.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
-import type { ControlAuthResult } from '@/control/auth.js'
+import type { ControlAuthResult } from '@/plugins/control-auth.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 /** Requests per client address per minute, far above what core-server sends a worker. */

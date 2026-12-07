@@ -28,7 +28,7 @@ module.exports = {
       },
     }],
     // `jose` ships as ESM-only `.js`; transform it (ecmascript parser) so the
-    // control-API JWT decode path (control/auth.ts) loads under jest.
+    // control-API JWT decode path (plugins/control-auth.ts) loads under jest.
     '^.+\\.js$': ['@swc/jest', {
       jsc: {
         parser: { syntax: 'ecmascript' },

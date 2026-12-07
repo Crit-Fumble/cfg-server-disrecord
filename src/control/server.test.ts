@@ -6,7 +6,7 @@
  */
 import type { FastifyInstance } from 'fastify'
 import { CONTROL_REQUESTS_PER_MINUTE, startControlServer } from '@/control/server.js'
-import { createControlAuthenticator } from '@/control/auth.js'
+import { createControlAuthenticator } from '@/plugins/control-auth.js'
 import { ChannelOutsideGuildError, GuildConflictError, SessionNotFoundError } from '@/services/recording/recording-service.js'
 import type { RecordingService } from '@/services/recording/recording-service.js'
 import { VoiceJoinError } from '@/services/voice/voice-capture.js'
