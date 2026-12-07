@@ -22,6 +22,7 @@
  */
 
 import { buildDeepgramUrl } from '@/clients/deepgram/url.js'
+import { DEEPGRAM_STREAM_TUNING, OPUS_SAMPLE_RATE } from '@/config/deepgram-stream.js'
 import { WebSocket } from 'ws'
 import type { IncomingMessage } from 'http'
 
@@ -169,19 +170,19 @@ describe('Deepgram URL contract — value formats', () => {
 // ── Production-config contract — the URL we actually ship ─────────────────
 
 describe('Deepgram URL contract — production worker config', () => {
-  // This is the exact shape the worker sends in
-  // src/services/recording/recording-session/recording-session.ts, tuned in src/config/deepgram-stream.ts. If any of
-  // these change, the test turns red AND we need to re-verify against Deepgram's docs.
+  // The shape the worker sends in src/services/recording/recording-session/recording-session.ts, with its tuning read
+  // from src/config/deepgram-stream.ts. The expected values below are written out, so a change there turns this red
+  // AND we need to re-verify against Deepgram's docs.
   const PRODUCTION_OPTIONS = {
     model: 'nova-3' as const,
     language: 'en' as const,
     encoding: 'linear16' as const,
-    sampleRate: 48_000,
+    sampleRate: OPUS_SAMPLE_RATE,
     channels: 1,
     smartFormat: true,
-    utteranceEndMs: 4_000,
-    endpointing: 500,
-    vadEvents: true,
+    utteranceEndMs: DEEPGRAM_STREAM_TUNING.utteranceEndMs,
+    endpointing: DEEPGRAM_STREAM_TUNING.endpointing,
+    vadEvents: DEEPGRAM_STREAM_TUNING.vadEvents,
   }
 
   it('emits exactly the params Deepgram documents as supported on Nova-3 streaming', () => {
@@ -196,8 +197,8 @@ describe('Deepgram URL contract — production worker config', () => {
     expect(q.get('punctuate')).toBe('true')
     expect(q.get('smart_format')).toBe('true')
     expect(q.get('interim_results')).toBe('true')
-    expect(q.get('utterance_end_ms')).toBe('4000')
-    expect(q.get('endpointing')).toBe('500')
+    expect(q.get('utterance_end_ms')).toBe('3000')
+    expect(q.get('endpointing')).toBe('2000')
     expect(q.get('vad_events')).toBe('true')
     // Forbidden on Nova-3:
     expect(q.has('keywords')).toBe(false)
