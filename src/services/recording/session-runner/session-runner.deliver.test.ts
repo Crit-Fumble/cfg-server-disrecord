@@ -146,9 +146,11 @@ const RESULT = {
 
 /** Reach into the controller's private surface for the unit-level drive. */
 type Privates = {
-  deliver(result: typeof RESULT): Promise<void>
-  threadId: string | null
-  firstThreadMessageId: string | null
+  thread: {
+    deliver(result: typeof RESULT): Promise<void>
+    threadId: string | null
+    firstMessageId: string | null
+  }
   consent: { consentedIds(): Set<string> }
 }
 function priv(c: SessionRunner): Privates {
@@ -158,7 +160,7 @@ function priv(c: SessionRunner): Privates {
 /** Wire the deliver() prerequisites start() would normally have set. */
 function armed(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRunner {
   const controller = new SessionRunner(baseParams(core, cfg))
-  priv(controller).threadId = 'thread-123'
+  priv(controller).thread.threadId = 'thread-123'
   priv(controller).consent = { consentedIds: () => new Set<string>() }
   return controller
 }
@@ -173,7 +175,7 @@ describe('SessionRunner deliver() — attachment report-back (cs#352)', () => {
     const core = makeCore()
     const controller = armed(core, HOSTED)
 
-    await priv(controller).deliver(RESULT)
+    await priv(controller).thread.deliver(RESULT)
 
     expect(core.postRecordingThread).toHaveBeenCalledTimes(1)
     expect(core.postRecordingThread).toHaveBeenCalledWith('thread-123', 'tc-1', true)
@@ -184,7 +186,7 @@ describe('SessionRunner deliver() — attachment report-back (cs#352)', () => {
     const core = makeCore()
     const controller = armed(core, HOSTED)
 
-    await priv(controller).deliver(RESULT)
+    await priv(controller).thread.deliver(RESULT)
 
     expect(postRecordingMock).toHaveBeenCalledTimes(1)
     expect(core.postRecordingThread).not.toHaveBeenCalled()
@@ -195,7 +197,7 @@ describe('SessionRunner deliver() — attachment report-back (cs#352)', () => {
     const core = makeCore()
     const controller = armed(core, undefined)
 
-    await priv(controller).deliver(RESULT)
+    await priv(controller).thread.deliver(RESULT)
 
     expect(core.postRecordingThread).not.toHaveBeenCalled()
   })
@@ -206,7 +208,7 @@ describe('SessionRunner deliver() — attachment report-back (cs#352)', () => {
     core.postRecordingThread.mockRejectedValue(new Error('ECONNREFUSED'))
     const controller = armed(core, HOSTED)
 
-    await expect(priv(controller).deliver(RESULT)).resolves.toBeUndefined()
+    await expect(priv(controller).thread.deliver(RESULT)).resolves.toBeUndefined()
   })
 })
 
@@ -215,10 +217,10 @@ describe('SessionRunner deliver() — the rest the recording is posted through',
     postRecordingMock.mockResolvedValue(true)
     const rest = { postMessage: jest.fn(async () => 'msg-2') }
     const controller = new SessionRunner({ ...baseParams(makeCore(), undefined), rest: rest as never })
-    priv(controller).threadId = 'thread-123'
+    priv(controller).thread.threadId = 'thread-123'
     priv(controller).consent = { consentedIds: () => new Set<string>() }
 
-    await priv(controller).deliver(RESULT)
+    await priv(controller).thread.deliver(RESULT)
 
     expect(postRecordingMock.mock.calls[0]?.[1]).toBe(rest)
     expect(postRecordingMock.mock.calls[0]?.[2]).toBe('thread-123')
@@ -231,8 +233,8 @@ describe('SessionRunner deliver() — Back to Top link', () => {
       ...baseParams(makeCore(), undefined),
       rest: { postMessage } as never,
     })
-    priv(controller).threadId = 'thread-123'
-    priv(controller).firstThreadMessageId = 'first-1'
+    priv(controller).thread.threadId = 'thread-123'
+    priv(controller).thread.firstMessageId = 'first-1'
     priv(controller).consent = { consentedIds: () => new Set<string>() }
     return controller
   }
@@ -240,7 +242,7 @@ describe('SessionRunner deliver() — Back to Top link', () => {
   it('posts the link to the first thread message through rest', async () => {
     postRecordingMock.mockResolvedValue(true)
     const postMessage = jest.fn(async () => 'msg-2')
-    await priv(withRest(postMessage)).deliver(RESULT)
+    await priv(withRest(postMessage)).thread.deliver(RESULT)
 
     expect(postMessage).toHaveBeenCalledTimes(1)
     expect(postMessage).toHaveBeenCalledWith('thread-123', {
@@ -252,8 +254,8 @@ describe('SessionRunner deliver() — Back to Top link', () => {
     postRecordingMock.mockResolvedValue(true)
     const postMessage = jest.fn(async () => 'msg-2')
     const controller = withRest(postMessage)
-    priv(controller).firstThreadMessageId = null
-    await priv(controller).deliver(RESULT)
+    priv(controller).thread.firstMessageId = null
+    await priv(controller).thread.deliver(RESULT)
 
     expect(postMessage).not.toHaveBeenCalled()
   })
@@ -263,6 +265,6 @@ describe('SessionRunner deliver() — Back to Top link', () => {
     const postMessage = jest.fn(async () => {
       throw new Error('relay down')
     })
-    await expect(priv(withRest(postMessage)).deliver(RESULT)).resolves.toBeUndefined()
+    await expect(priv(withRest(postMessage)).thread.deliver(RESULT)).resolves.toBeUndefined()
   })
 })

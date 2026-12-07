@@ -150,7 +150,7 @@ type Privates = {
     transcriptionDelivered: boolean
   }
   captionThread: { postBotMessage(content: string): Promise<string | null> }
-  threadId: string | null
+  thread: { threadId: string | null }
 }
 function priv(c: SessionRunner): Privates {
   return c as unknown as Privates
@@ -165,7 +165,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     const core = makeCore({ server_uptime: true })
     const controller = new SessionRunner(baseParams(core, HOSTED))
     // Wire a thread so the user-facing message has somewhere to land.
-    priv(controller).threadId = 'thread-123'
+    priv(controller).thread.threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
@@ -180,7 +180,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
   it('the once-flag prevents a double-fire across two 402 ticks', async () => {
     const core = makeCore({ server_uptime: true })
     const controller = new SessionRunner(baseParams(core, HOSTED))
-    priv(controller).threadId = 'thread-123'
+    priv(controller).thread.threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
@@ -197,7 +197,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
   it('a 500/transient (insufficientCoins:false) does NOT stop and does NOT message', async () => {
     const core = makeCore({}) // every tick resolves insufficientCoins:false
     const controller = new SessionRunner(baseParams(core, HOSTED))
-    priv(controller).threadId = 'thread-123'
+    priv(controller).thread.threadId = 'thread-123'
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)
     const postBotSpy = jest.spyOn(priv(controller).captionThread, 'postBotMessage')
 
@@ -213,7 +213,7 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
     // actually fires, and make ONLY the transcription tick report 402.
     const core = makeCore({ transcription: true, server_uptime: false })
     const controller = new SessionRunner(baseParams(core, HOSTED))
-    priv(controller).threadId = 'thread-123'
+    priv(controller).thread.threadId = 'thread-123'
     priv(controller).billing.transcriptionBilled = true
     priv(controller).billing.transcriptionDelivered = true
     const stopSpy = jest.spyOn(controller, 'stop').mockResolvedValue(undefined)

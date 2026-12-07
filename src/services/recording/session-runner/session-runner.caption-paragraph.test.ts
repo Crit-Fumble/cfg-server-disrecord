@@ -117,7 +117,7 @@ interface Privates {
     editCaption(speakerId: string, messageId: string, content: string): Promise<void>
     speakerOpQueue: Map<string, Promise<void>>
   }
-  threadId: string | null
+  thread: { threadId: string | null }
 }
 const priv = (c: SessionRunner) => c as unknown as Privates
 
@@ -138,7 +138,7 @@ async function makeController(): Promise<{
 }> {
   const controller = new SessionRunner(baseParams())
   await controller.start()
-  priv(controller).threadId = 'thread-123'
+  priv(controller).thread.threadId = 'thread-123'
 
   const posts: string[] = []
   const edits: Array<{ id: string; content: string }> = []

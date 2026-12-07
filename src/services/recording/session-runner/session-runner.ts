@@ -24,7 +24,6 @@ import { join } from 'node:path'
 import type { TranscriptFinalEvent } from '@/services/recording/recording-session.js'
 import type { ConsentManager } from '@/services/consent/consent-manager.js'
 import type { ConsentStore } from '@/clients/consent-store.js'
-import type { PostProcessResult } from '@/services/recording/post-process.js'
 import { ConsentSync } from '@/services/consent/consent-sync.js'
 import { CaptionAccumulator } from '@/services/recording/caption-accumulator.js'
 import { SessionEnd, type EndPromptTrigger } from '@/services/recording/session-runner/session-end.js'
@@ -33,9 +32,10 @@ import { BillingClock } from '@/services/recording/session-runner/billing.js'
 import { CaptionThread } from '@/services/recording/session-runner/caption-thread.js'
 import { RecordingPresence } from '@/services/recording/session-runner/presence.js'
 import { reportEnded, reportParticipants, reportTranscript } from '@/services/recording/session-runner/reports.js'
-import { deliverRecording, mixRecording } from '@/services/recording/session-runner/deliver.js'
+import { mixRecording } from '@/services/recording/session-runner/mix.js'
+import { RecordingThread } from '@/services/recording/session-runner/thread.js'
 import { Capture } from '@/services/recording/session-runner/capture.js'
-import { openConsent, openThread, readChannelSettings, seedConsent, voiceMemberIds } from '@/services/recording/session-runner/start.js'
+import { openConsent, readChannelSettings, seedConsent, voiceMemberIds } from '@/services/recording/session-runner/start.js'
 import type { Logger } from '@/clients/logger/logger.js'
 
 export class SessionRunner {
@@ -66,12 +66,8 @@ export class SessionRunner {
   /** The bot's recording indicator in the member list. */
   private readonly presence: RecordingPresence
 
-  private threadId: string | null = null
-  /**
-   * Message id of the session-start announcement — the first message in the thread. The end-of-session "Back to Top"
-   * link anchors here so users can jump to the start of a multi-hour transcript in one click.
-   */
-  private firstThreadMessageId: string | null = null
+  /** The private thread: made or reused at start, announced, and where the finished recording is posted. */
+  private readonly thread: RecordingThread
 
   /** CFG-hosted consent bridge — only constructed when `cfg` is present. */
   private consentSync: ConsentSync | null = null
@@ -99,6 +95,7 @@ export class SessionRunner {
     this.voiceChannelId = params.voiceChannelId
     this.logger = params.logger
     this.captions = new CaptionAccumulator({ logger: this.logger })
+    this.thread = new RecordingThread({ p: params, redactedSpeakerIds: () => this.redactedSpeakerIds() })
     this.sessionEnd = new SessionEnd({
       recordingId: params.recordingId,
       client: params.client,
@@ -109,7 +106,7 @@ export class SessionRunner {
       invokerUserId: params.invokerUserId,
       scheduledEndAt: params.scheduledEndAt,
       timings: params.timings,
-      threadId: () => this.threadId,
+      threadId: () => this.thread.id,
       status: () => this.status,
       stop: (reason) => void this.stop(reason),
       logger: params.logger,
@@ -118,7 +115,7 @@ export class SessionRunner {
       recordingId: params.recordingId,
       rest: params.rest,
       textChannelId: params.textChannelId,
-      threadId: () => this.threadId,
+      threadId: () => this.thread.id,
       logger: params.logger,
     })
     this.billing = new BillingClock({
@@ -141,7 +138,7 @@ export class SessionRunner {
     this.consent = opened.consent
     this.consentStore = opened.consentStore
 
-    this.capture = new Capture({ p, tempDir, consent: this.consent, threadId: () => this.threadId })
+    this.capture = new Capture({ p, tempDir, consent: this.consent, threadId: () => this.thread.id })
 
     const channelSettings = await readChannelSettings(p)
 
@@ -214,22 +211,7 @@ export class SessionRunner {
       throw err
     }
 
-    this.threadId = await openThread(p, this.consent, memberIds, channelSettings.threadNameTemplate)
-
-    // Post the session-start announcement INSIDE the (private) thread — pings the invoker (if any) + every voice member
-    // so they all get a Discord notification pointing at the thread, AND carries the 3-button consent row that is the
-    // consent surface for everyone-in-voice-at-start. Posted unconditionally whenever a thread exists — NOT gated on
-    // `invokerUserId` (issue #5: auto-started sessions have no invoker, so an invoker gate would leave non-speakers
-    // unprompted and `firstThreadMessageId` — the Back-to-Top anchor — unset). The returned message id anchors the
-    // end-of-session Back-to-Top link.
-    if (this.threadId) {
-      this.firstThreadMessageId = await this.consent.postSessionStart(
-        p.invokerUserId ?? null,
-        this.threadId,
-        p.transcription,
-        memberIds,
-      )
-    }
+    await this.thread.open(this.consent, memberIds, channelSettings.threadNameTemplate)
 
     this.status = 'recording'
 
@@ -373,7 +355,7 @@ export class SessionRunner {
       )
       durationMs = result?.durationMs
       if (result) {
-        await this.deliver(result)
+        await this.thread.deliver(result)
         this.logger.info({ recordingId: rid }, '[runStop] 6/9 delivery complete')
       } else {
         this.logger.warn({ recordingId: rid }, 'nothing recorded — no output produced')
@@ -454,15 +436,6 @@ export class SessionRunner {
     }
   }
 
-  /** Post the finished recording into the thread; see {@link deliverRecording}. */
-  private deliver(result: PostProcessResult | null): Promise<void> {
-    return deliverRecording(this.params, result, {
-      threadId: this.threadId,
-      firstThreadMessageId: this.firstThreadMessageId,
-      redactedSpeakerIds: () => this.redactedSpeakerIds(),
-    })
-  }
-
   private onTranscript(event: TranscriptFinalEvent): void {
     // First delivered transcript flips the gate that lets the transcription surcharge bill. Set BEFORE pushing the
     // caption so a tick that fires concurrently with the first event still sees the flag.
@@ -480,7 +453,7 @@ export class SessionRunner {
     // Stream the finalized utterance into the live thread (best-effort). Only finals reach the thread: a line appears
     // once it is said, never as in-progress text. Redacted utterances are skipped — surfacing a non-consenting
     // speaker's words would defeat the redaction. The VTT posted at stop still includes the complete record.
-    if (this.threadId && !event.isRedacted) {
+    if (this.thread.id && !event.isRedacted) {
       this.captionThread.postFinal(event)
     }
 

@@ -17,7 +17,7 @@
  *       (creation failed) still falls back to the parent channel.
  *
  *   (c) BACK-TO-TOP / consent surface NOT gated on invokerUserId — auto-started
- *       sessions have no invoker, so the announcement (firstThreadMessageId
+ *       sessions have no invoker, so the announcement (firstMessageId
  *       anchor + in-thread consent buttons) must post whenever a thread exists,
  *       regardless of invoker.
  *
@@ -234,7 +234,7 @@ describe('SessionRunner.start() — issue #5 (revised)', () => {
   })
 
   // ── (b) Back-to-Top anchor without an invoker ─────────────────────────────
-  it('sets the Back-to-Top anchor (firstThreadMessageId) even with NO invoker (auto-started session)', async () => {
+  it('sets the Back-to-Top anchor (firstMessageId) even with NO invoker (auto-started session)', async () => {
     const postSessionStartSpy = jest
       .spyOn(ConsentManager.prototype, 'postSessionStart')
       .mockResolvedValue('start-msg-1')
@@ -251,7 +251,7 @@ describe('SessionRunner.start() — issue #5 (revised)', () => {
 
     // ...and the Back-to-Top anchor was captured from its return value.
     expect(
-      (controller as unknown as { firstThreadMessageId: string | null }).firstThreadMessageId,
+      (controller as unknown as { thread: { firstMessageId: string | null } }).thread.firstMessageId,
     ).toBe('start-msg-1')
 
     postSessionStartSpy.mockRestore()
@@ -265,7 +265,7 @@ describe('SessionRunner.start() — issue #5 (revised)', () => {
 
     expect(rest.postMessage).toHaveBeenCalledWith('thread-123', expect.objectContaining({ content: expect.stringContaining('starting a session recording') }))
     expect(
-      (controller as unknown as { firstThreadMessageId: string | null }).firstThreadMessageId,
+      (controller as unknown as { thread: { firstMessageId: string | null } }).thread.firstMessageId,
     ).toBe('start-msg-rest')
   })
 
@@ -294,7 +294,7 @@ describe('SessionRunner.start() — issue #5 (revised)', () => {
     expect(postSessionStartSpy).toHaveBeenCalledTimes(1)
     expect(postSessionStartSpy.mock.calls[0][0]).toBe('u-invoker')
     expect(
-      (controller as unknown as { firstThreadMessageId: string | null }).firstThreadMessageId,
+      (controller as unknown as { thread: { firstMessageId: string | null } }).thread.firstMessageId,
     ).toBe('start-msg-2')
 
     postSessionStartSpy.mockRestore()
@@ -313,7 +313,7 @@ describe('SessionRunner.start() — issue #5 (revised)', () => {
     // channel for privacy; an announcement there would be the same leak).
     expect(postSessionStartSpy).not.toHaveBeenCalled()
     expect(
-      (controller as unknown as { firstThreadMessageId: string | null }).firstThreadMessageId,
+      (controller as unknown as { thread: { firstMessageId: string | null } }).thread.firstMessageId,
     ).toBeNull()
 
     postSessionStartSpy.mockRestore()

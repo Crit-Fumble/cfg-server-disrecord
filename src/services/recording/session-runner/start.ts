@@ -3,9 +3,7 @@ import type { Client } from 'discord.js'
 import { ConsentManager } from '@/services/consent/consent-manager.js'
 import { FileConsentStore, type ConsentStore } from '@/clients/consent-store.js'
 import type { ChannelSettings } from '@/services/settings/settings-store.js'
-import { createRecordingThread } from '@/services/discord/thread-poster.js'
 import { readVoiceChannel } from '@/clients/discord/voice-channel.js'
-import { reportParticipants, reportThread } from '@/services/recording/session-runner/reports.js'
 import type { SessionRunnerParams } from '@/services/recording/session-runner/params.js'
 
 /**
@@ -26,7 +24,7 @@ export function openConsent(p: SessionRunnerParams): { consent: ConsentManager; 
     // Split-channel sessions mirror consent prompts into the voice
     // channel's chat with a link to the thread (dr#4).
     voiceChannelId: p.voiceChannelId,
-    // threadId is wired by openThread via setThreadId once createRecordingThread
+    // threadId is wired by the thread's open() via setThreadId once createRecordingThread
     // resolves — consent prompts then target the thread (with the user
     // added on demand) and fall back to textChannelId on any failure.
     initialConsented: p.invokerUserId ? [p.invokerUserId] : [],
@@ -115,63 +113,4 @@ export async function seedConsent(
 export async function voiceMemberIds(client: Client, voiceChannelId: string): Promise<string[]> {
   const channel = await readVoiceChannel(client, voiceChannelId)
   return channel ? Array.from(channel.members.keys()).filter((id) => id !== client.user?.id) : []
-}
-
-/**
- * Make or reuse the recording's private thread. Only the invoker and the current voice members are added, so the
- * recording and its transcripts are visible only to people who were in the call; captions stream into it, and at stop
- * the mp3 is attached to it. Best-effort: null when creation fails, and the consent manager then flushes any queued
- * prompts to the parent channel (the genuine no-thread fallback) and `deliver` refuses to post the mp3.
- */
-export async function openThread(
-  p: SessionRunnerParams,
-  consent: ConsentManager,
-  memberIds: string[],
-  threadNameTemplate: string | undefined,
-): Promise<string | null> {
-  const voiceChannelName = (await readVoiceChannel(p.client, p.voiceChannelId))?.name || p.voiceChannelId
-  const threadMembers = Array.from(new Set([p.invokerUserId, ...memberIds].filter((id): id is string => !!id)))
-  let threadId: string | null
-  if (p.existingThreadId) {
-    // Reuse. Creating unconditionally is what produced duplicate threads
-    // with identical names on every stop/restart within a session.
-    threadId = p.existingThreadId
-    p.logger.info({ recordingId: p.recordingId, threadId }, 'reusing existing recording thread')
-  } else {
-    threadId = await createRecordingThread(
-      p.rest,
-      p.textChannelId,
-      voiceChannelName,
-      p.transcription,
-      threadMembers,
-      p.logger,
-      // The operator's own template, when they set one. Absent keeps the
-      // built-in `<voice> - <date> - <kind>`.
-      threadNameTemplate,
-    )
-    // Report it home so core-server can hand it back on the next start (and
-    // address the thread itself). No-op in self-host.
-    if (threadId) void reportThread(p, threadId, p.textChannelId)
-  }
-  // Wire the thread id into the consent manager. This ALSO flushes any
-  // prompts that the voice listeners queued during the join→now window:
-  // into the thread when non-null, or to the parent channel when thread
-  // creation failed (null) — the genuine no-thread fallback.
-  consent.setThreadId(threadId)
-
-  // Reconcile thread membership for the members we already know about.
-  // Two different jobs depending on how we got the thread:
-  //   - fresh thread → `createRecordingThread` already invited them, so
-  //     just record that, or the manager re-adds every one of them.
-  //   - REUSED thread → nothing invited anyone this start. Anyone who
-  //     joined the call between the previous stop and now is in the room
-  //     but not in the thread, so add them for real.
-  if (p.existingThreadId) consent.addThreadMembers(threadMembers)
-  else consent.markThreadMembers(threadMembers)
-
-  // Same list, other half of the fix: everyone in the room at start goes on
-  // core's participant roster. Late joiners are added as they arrive, via
-  // VoiceCapture's onParticipant.
-  reportParticipants(p, threadMembers)
-  return threadId
 }

@@ -108,7 +108,7 @@ interface Privates {
     postBotMessage(content: string): Promise<string | null>
     editBotMessage(messageId: string, content: string): Promise<void>
   }
-  threadId: string | null
+  thread: { threadId: string | null }
 }
 const priv = (c: SessionRunner) => c as unknown as Privates
 
@@ -119,7 +119,7 @@ function speakerWebhook(id: string) {
 async function started(): Promise<SessionRunner> {
   const controller = new SessionRunner(baseParams())
   await controller.start()
-  priv(controller).threadId = 'thread-123'
+  priv(controller).thread.threadId = 'thread-123'
   return controller
 }
 
@@ -173,7 +173,7 @@ it('posts and edits a caption as the bot through rest', async () => {
   const editMessage = jest.fn(async () => undefined)
   const controller = new SessionRunner({ ...baseParams(), rest: { postMessage, editMessage } as never })
   await controller.start()
-  priv(controller).threadId = 'thread-123'
+  priv(controller).thread.threadId = 'thread-123'
 
   expect(await priv(controller).captionThread.postBotMessage('**Mumbley:** Alright.')).toBe('bot-9')
   expect(postMessage).toHaveBeenCalledWith('thread-123', { content: '**Mumbley:** Alright.' })
@@ -190,7 +190,7 @@ it('answers no message id when rest cannot post the caption, and a failed edit t
   })
   const controller = new SessionRunner({ ...baseParams(), rest: { postMessage, editMessage } as never })
   await controller.start()
-  priv(controller).threadId = 'thread-123'
+  priv(controller).thread.threadId = 'thread-123'
 
   expect(await priv(controller).captionThread.postBotMessage('x')).toBeNull()
   await expect(priv(controller).captionThread.editBotMessage('bot-9', 'y')).resolves.toBeUndefined()
