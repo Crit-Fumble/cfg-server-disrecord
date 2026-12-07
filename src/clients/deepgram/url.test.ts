@@ -9,7 +9,7 @@
  *   - Keywords with boost weights serialize as multiple `keywords=` params
  */
 
-import { buildDeepgramUrl } from '@/clients/deepgram/deepgram.js'
+import { buildDeepgramUrl } from '@/clients/deepgram/url.js'
 
 function params(url: string): URLSearchParams {
   return new URL(url).searchParams
