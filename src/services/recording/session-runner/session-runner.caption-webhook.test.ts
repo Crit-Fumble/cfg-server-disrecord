@@ -139,6 +139,27 @@ it("makes the speaker webhook manager over the session's rest, so a hosted recor
   expect(SpeakerWebhookManager).toHaveBeenCalledWith(params.rest, 'tc-1', 'rec-1', silentLogger)
 })
 
+it("names each speaker and gives their webhook an avatar through the session's own rest and guild", async () => {
+  const params = baseParams()
+  const memberDisplayName = jest.spyOn(params.rest, 'memberDisplayName').mockResolvedValue('Sir Mumbles')
+  const readUser = jest
+    .spyOn(params.rest, 'readUser')
+    .mockResolvedValue({ displayName: 'Mumbley', avatarUrl: 'https://cdn.example/a.png' } as never)
+  const controller = new SessionRunner(params)
+  await controller.start()
+  priv(controller).thread.threadId = 'thread-123'
+
+  const { resolveSpeakerName } = (RecordingSession as unknown as jest.Mock).mock.calls[0][0]
+  expect(await resolveSpeakerName('u-1')).toBe('Sir Mumbles')
+  expect(memberDisplayName).toHaveBeenCalledWith('guild-1', 'u-1')
+
+  const webhook = speakerWebhook('wh-msg-1')
+  getOrCreate.mockResolvedValue(webhook)
+  await priv(controller).captionThread.postCaption('u-1', 'Sir Mumbles', 'Alright.')
+  expect(readUser).toHaveBeenCalledWith('u-1')
+  expect(webhook.send).toHaveBeenCalledWith(expect.objectContaining({ avatarURL: 'https://cdn.example/a.png' }))
+})
+
 it('edits a caption posted as the bot as the bot, even once the speaker has a webhook', async () => {
   const controller = await started()
   const webhook = speakerWebhook('wh-1')
