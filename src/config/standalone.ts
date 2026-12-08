@@ -66,7 +66,7 @@ export interface StandaloneConfig {
   /**
    * Where the REST API, the gateway and posted links point. Discord itself
    * unless `DISRECORD_DISCORD_API_BASE`, `DISRECORD_DISCORD_GATEWAY_URL` or
-   * `DISRECORD_DISCORD_WEB_BASE` say otherwise (see `discord/endpoints.ts`).
+   * `DISRECORD_DISCORD_WEB_BASE` say otherwise (see `discord-endpoints.ts`).
    */
   discord: DiscordEndpoints
   /**
