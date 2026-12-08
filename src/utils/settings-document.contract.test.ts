@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { REPO_ROOT } from '@tests/helpers/repo-root.js'
 import { CHANNEL_SETTINGS_KEYS, effectiveSettings, parseSettingsFile } from '@/utils/settings-document.js'
 
-const raw = readFileSync(join(REPO_ROOT, 'tests/unit/settings/fixtures/settings-contract.worlds.json'), 'utf8')
+const raw = readFileSync(join(REPO_ROOT, 'src/utils/settings-document.contract.fixture.json'), 'utf8')
 
 // ⚠️ Pinned in BOTH repos — keep these literals identical to the core copy.
 const EXPECTED_WORLDS = {

@@ -22,8 +22,8 @@
     "check:layers": "node scripts/check-layer-order.mjs",
     "clean": "rimraf dist",
     "test": "jest --config jest.config.cjs",
-    "test:unit": "jest --config jest.config.cjs --testPathPatterns=src/ --testPathPatterns=tests/unit",
-    "test:integration": "jest --config jest.config.cjs --testPathPatterns=tests/integration",
+    "test:unit": "jest --config jest.config.cjs --testPathPatterns='^(?!.*\\.integration\\.test\\.ts$)'",
+    "test:integration": "jest --config jest.config.cjs --testPathPatterns='\\.integration\\.test\\.ts$'",
     "prepare": "husky"
   },
   "dependencies": {

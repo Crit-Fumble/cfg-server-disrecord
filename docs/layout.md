@@ -45,14 +45,22 @@ A file over 400 lines becomes a folder: `foo.ts` becomes `foo/foo.ts`, with its 
 
 ## Tests
 
-A test sits beside the file it tests: `foo.ts` is tested by `foo.test.ts`, and by `foo.<aspect>.test.ts` when it has
-more than one. A folder file's tests sit in its folder. The build leaves every test out of `dist/`.
+Each kind of test has one home.
 
-- `tests/unit/` holds only the tests whose subject is the whole repo, such as the scan that keeps every Discord REST
-  call inside `DiscordRest`, beside the fixtures tests share.
+- **A unit test** proves one file. It sits beside it: `foo.ts` is tested by `foo.test.ts`, and by `foo.<aspect>.test.ts`
+  when it has more than one. A folder file's tests sit in its folder.
+- **An integration test** proves several files together, through the highest of them. It sits beside that file, named
+  `foo.integration.test.ts` (or `foo.<aspect>.integration.test.ts`): the CLI against a real control server on a socket
+  is `cli.control-server.integration.test.ts`.
+- **An end-to-end test** drives the running container as its user does, and sits in `tests/e2e/`. A journey through
+  core is tested on dev-tools' e2e stack.
+- **A whole-repo check** sits in `tests/repo/`: the layout test, the checker's own test, and the scan that keeps every
+  Discord REST call inside `DiscordRest`.
+- **A fixture** sits beside the file it stands for, as `foo.fixture.json` (or `foo.<aspect>.fixture.json`).
 - `tests/helpers/` holds the helpers tests share, imported as `@tests/helpers/<name>.js`.
-- `tests/integration/` holds the contract tests: a real socket between the CLI and the control server, and the
-  Deepgram URL against Deepgram's documented API.
+
+`npm test` runs every test, integration tests included: they need nothing outside the process. `npm run test:integration`
+runs only those, and `npm run test:unit` the rest. The build leaves every test out of `dist/`.
 
 Mock a module by its `@/` path. A mock is matched by path, not checked by `tsc`: when a symbol leaves a file that still
 exists, a mock of the old path stops catching it and the real code runs. Move a symbol and its mocks together, and leave
@@ -70,8 +78,8 @@ no re-export behind.
   - a file over 400 lines, and any over 800.
 
   It also fails on a top-level entry of `src/` that its layer list does not name, and on an import it cannot resolve.
-- `tests/unit/layout.test.ts` (`npm test`): tests beside their source, and every `jest.mock` path naming a file.
-- `tests/unit/scripts/check-layer-order.test.ts` shows the checker failing on each break.
+- `tests/repo/layout.test.ts` (`npm test`): tests beside their source, and every `jest.mock` path naming a file.
+- `tests/repo/scripts/check-layer-order.test.ts` shows the checker failing on each break.
 - Every rule holds at zero: there is no list of exceptions.
 
 ## Moving a file

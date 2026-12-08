@@ -27,7 +27,7 @@ import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
-// Overridable so the self-test (tests/unit/scripts/check-layer-order.test.ts) can run the shipped code path over a
+// Overridable so the self-test (tests/repo/scripts/check-layer-order.test.ts) can run the shipped code path over a
 // fixture tree.
 const FIXTURE = Boolean(process.env.CFG_LAYERS_SRC)
 const SRC = process.env.CFG_LAYERS_SRC ?? path.join(ROOT, 'src')

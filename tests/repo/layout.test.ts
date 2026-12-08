@@ -2,7 +2,7 @@
  * Where tests live, as docs/layout.md describes: beside the file they test. scripts/check-layer-order.mjs checks src/;
  * this checks the tests.
  *
- * - tests/unit holds only the tests that read the whole repo.
+ * - tests/repo holds only the tests that read the whole repo.
  * - A test in src/ is `<stem>.test.ts` or `<stem>.<aspect>.test.ts`, beside `<stem>.ts` (or the folder file `<stem>/<stem>.ts`).
  * - Every jest.mock-family path names a file: a mock of a path that resolves to nothing mocks nothing, and the import it
  *   meant to catch runs the real module.
@@ -13,8 +13,8 @@ import { REPO_ROOT } from '@tests/helpers/repo-root.js'
 
 const SRC = path.join(REPO_ROOT, 'src')
 
-/** Folders and files under tests/unit whose subject is the repo, not one module in src/. */
-const WHOLE_REPO = ['tests/unit/scripts/', 'tests/unit/discord-rest-scan.test.ts', 'tests/unit/layout.test.ts']
+/** Folders and files under tests/repo whose subject is the repo, not one module in src/. */
+const WHOLE_REPO = ['tests/repo/scripts/', 'tests/repo/discord-rest-scan.test.ts', 'tests/repo/layout.test.ts']
 
 const toPosix = (p: string) => p.split(path.sep).join('/')
 
@@ -31,9 +31,9 @@ function walk(dir: string, keep: (name: string) => boolean, out: string[] = []):
 
 const isTest = (name: string) => /\.test\.ts$/.test(name)
 
-/** Tests under tests/unit that should sit beside a source file. */
+/** Tests under tests/repo that should sit beside a source file. */
 function testsAwayFromSource(): string[] {
-  return walk(path.join(REPO_ROOT, 'tests', 'unit'), isTest)
+  return walk(path.join(REPO_ROOT, 'tests', 'repo'), isTest)
     .filter((f) => !WHOLE_REPO.some((w) => (w.endsWith('/') ? f.startsWith(w) : f === w)))
     .sort()
 }
@@ -74,7 +74,7 @@ function unresolvedMocks(): string[] {
 }
 
 describe('tests sit beside their source', () => {
-  it('keeps under tests/unit only the tests whose subject is the whole repo', () => {
+  it('keeps under tests/repo only the tests whose subject is the whole repo', () => {
     expect(testsAwayFromSource()).toEqual([])
   })
 

@@ -1,10 +1,9 @@
 /**
  * Deepgram URL contract tests — lock the WebSocket URL shape against
- * what Deepgram's documentation actually accepts. These are unit-test
- * speed (pure URL construction, no network) but live under
- * tests/integration/ because they assert against an external contract
- * we don't own. When Deepgram changes their API (or we misread the
- * docs), these are the tests that should turn red first.
+ * what Deepgram's documentation actually accepts: pure URL construction,
+ * no network, against an external contract we don't own. When Deepgram
+ * changes their API (or we misread the docs), these are the tests that
+ * should turn red first.
  *
  * Each assertion is paired with a docs link so the next person fixing a
  * 400 can verify the contract without spelunking the same pages I did.
