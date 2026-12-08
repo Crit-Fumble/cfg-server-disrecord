@@ -5,7 +5,8 @@
  * `src/` is one package, and its top-level entries are its layers (LAYERS, below). An import may point sideways or down
  * a layer, never up: an upward import welds a layer to everything above it. Beside the layer order this checks the rest
  * of docs/layout.md that a file's own text shows:
- *   upwardImports               an import that points up a layer
+ *   upwardImports               an import that points up a layer, a test's included: a test imports what the file
+ *                               beside it may, and the shared helpers in tests/helpers/
  *   routesBypassingControllers  a route that imports clients/ (the logger aside) or services/ instead of calling a controller
  *   controllerToController      a controller that imports another controller
  *   controllersImportingFastify a controller that imports fastify
@@ -76,9 +77,16 @@ const MIN_EXPECTED_IMPORTS = FIXTURE ? 1 : 100
 const toPosix = (p) => p.split(path.sep).join('/')
 const headOf = (rel) => rel.split('/')[0]
 
-/** The layer of a `src/`-relative path, or -1 when LAYERS does not name its top-level entry. */
+const isTest = (name) => name.endsWith('.test.ts')
+
+/**
+ * The layer of a `src/`-relative path, or -1 when LAYERS does not name its top-level entry. A test directly in `src/` is
+ * in the layer of the file it is named for, as one in a folder is in its folder's.
+ */
 function layerOf(rel) {
-  return LAYERS.findIndex((names) => names.includes(headOf(rel)))
+  const head = headOf(rel)
+  const entry = head === rel && isTest(rel) ? `${rel.split('.')[0]}.ts` : head
+  return LAYERS.findIndex((names) => names.includes(entry))
 }
 
 function collectFiles(dir) {
@@ -88,7 +96,7 @@ function collectFiles(dir) {
     if (entry.isDirectory()) {
       if (IGNORED.has(entry.name)) continue
       out.push(...collectFiles(p))
-    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') && !entry.name.endsWith('.d.ts')) {
+    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
       out.push(p)
     }
   }
@@ -165,8 +173,8 @@ function holdsModuleState(source) {
 const unclassified = fs
   .readdirSync(SRC, { withFileTypes: true })
   .filter((entry) => !IGNORED.has(entry.name))
-  // A test beside a root file is no layer: the check reads no test.
-  .filter((entry) => entry.isDirectory() || (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') && !entry.name.endsWith('.test.ts')))
+  // A test beside a root file takes that file's layer.
+  .filter((entry) => entry.isDirectory() || (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') && !isTest(entry.name)))
   .map((entry) => entry.name)
   .filter((name) => layerOf(name) === -1)
   .sort()
@@ -188,6 +196,16 @@ let internalImports = 0
 for (const from of files) {
   const text = fs.readFileSync(path.join(SRC, from), 'utf8')
   const head = headOf(from)
+  if (isTest(from)) {
+    // A test is held to the layers alone: it may set the environment, mock a service under a route, and run long.
+    for (const { fileName: spec } of ts.preProcessFile(text, true, true).importedFiles) {
+      const hit = resolveInternal(from, spec)
+      if (!hit) continue
+      if (hit.unresolved) unresolved.push(`${from} imports ${spec}`)
+      else if (layerOf(hit.to) > layerOf(from)) found.upwardImports.add(`${from} -> ${hit.to}`)
+    }
+    continue
+  }
   const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
   if (lines > MAX_LINES) found.over400Lines.add(lines > HARD_MAX_LINES ? `${from} (${lines} lines, past the ${HARD_MAX_LINES}-line cap)` : from)
   if (path.posix.basename(from) === 'index.ts' && from !== 'index.ts') found.indexFiles.add(from)
@@ -250,7 +268,8 @@ if (!unclassified.length && internalImports < MIN_EXPECTED_IMPORTS) {
 }
 const ADVICE = {
   upwardImports:
-    'Move the imported file down to the layer of its lowest consumer, or pass the value in from above.\n' +
+    'Move the imported file down to the layer of its lowest consumer, or pass the value in from above. A test that goes\n' +
+    'through a higher layer belongs beside the highest file it goes through (docs/layout.md, Tests).\n' +
     `Layers, lowest first: ${LAYERS.map((names) => names.join(', ')).join(' < ')}`,
   routesBypassingControllers: 'A route parses, calls one controller in controllers/<domain>/, and replies (docs/layout.md).',
   controllerToController: 'Move what both use into services/<domain>/, and call it from each.',

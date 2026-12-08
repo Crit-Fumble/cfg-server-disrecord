@@ -1,7 +1,7 @@
 /**
  * startGateway hands its endpoints to the client.
  *
- * `discord-endpoints.test.ts` covers the pieces. This covers the join: a
+ * `gateway.pin-url.test.ts` covers the piece. This covers the join: a
  * configured base that never reaches `new Client(...)` would leave the
  * container logging in to Discord with a token meant for another server.
  */

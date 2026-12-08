@@ -45,13 +45,15 @@ A file over 400 lines becomes a folder: `foo.ts` becomes `foo/foo.ts`, with its 
 
 ## Tests
 
-Each kind of test has one home.
+Each kind of test has one home, and reaches only as far as its home allows.
 
 - **A unit test** proves one file. It sits beside it: `foo.ts` is tested by `foo.test.ts`, and by `foo.<aspect>.test.ts`
-  when it has more than one. A folder file's tests sit in its folder.
+  when it has more than one. A folder file's tests sit in its folder. It imports what `foo.ts` may import, its own layer
+  and the layers below, and the helpers in `tests/helpers/`, and mocks the rest.
 - **An integration test** proves several files together, through the highest of them. It sits beside that file, named
-  `foo.integration.test.ts` (or `foo.<aspect>.integration.test.ts`): the CLI against a real control server on a socket
-  is `cli.control-server.integration.test.ts`.
+  `foo.integration.test.ts` (or `foo.<aspect>.integration.test.ts`): a test that drives the control server through
+  `startControlServer` is `app.<aspect>.integration.test.ts`, and the CLI against a real control server on a socket is
+  `cli.control-server.integration.test.ts`.
 - **An end-to-end test** drives the running container as its user does, and sits in `tests/e2e/`. A journey through
   core is tested on dev-tools' e2e stack.
 - **A whole-repo check** sits in `tests/repo/`: the layout test, the checker's own test, and the scan that keeps every
@@ -69,7 +71,8 @@ no re-export behind.
 ## How it is enforced
 
 - `scripts/check-layer-order.mjs` (`npm run check:layers`, in pre-commit and CI) reads every file in `src/` and fails on:
-  - an import that points up a layer;
+  - an import that points up a layer, a test's included (a test directly in `src/` is in the layer of the file it is
+    named for);
   - a route that imports `services/`, or a client other than the logger;
   - a controller that imports another controller or Fastify;
   - a util that does I/O, reads the environment, imports above `utils/` or holds module state;

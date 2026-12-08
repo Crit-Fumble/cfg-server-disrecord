@@ -98,3 +98,24 @@ describe('warnIfButtonsCannotFire', () => {
     expect((logger as unknown as { warn: jest.Mock }).warn).not.toHaveBeenCalled()
   })
 })
+
+describe('fetchInteractionDelivery — api base', () => {
+  function mockFetch() {
+    const fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({}) }))
+    global.fetch = fetchMock as never
+    return fetchMock
+  }
+
+  it('asks Discord when no base is given', async () => {
+    const fetchMock = mockFetch()
+    await fetchInteractionDelivery('tok', makeLogger())
+    expect(fetchMock).toHaveBeenCalledWith('https://discord.com/api/v10/applications/@me', expect.anything())
+  })
+
+  it('asks the configured base, and nowhere else', async () => {
+    const fetchMock = mockFetch()
+    await fetchInteractionDelivery('tok', makeLogger(), 'http://spacebar:3001/api')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('http://spacebar:3001/api/v10/applications/@me', expect.anything())
+  })
+})

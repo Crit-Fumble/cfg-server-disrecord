@@ -100,6 +100,26 @@ describe('check-layer-order: the layer order', () => {
     expect(out).toContain('utils/boot.ts -> index.ts')
   })
 
+  it('holds a test to the layer of the file beside it', () => {
+    const reaching = `import { load } from './load.js'\nimport { handler } from '@/routes/widgets.js'\nload(); handler()\n`
+    const { code, out } = runChecker({ ...CLEAN, 'services/widgets/load.test.ts': reaching })
+    expect(code).toBe(1)
+    expect(out).toContain('services/widgets/load.test.ts -> routes/widgets.ts')
+  })
+
+  it('puts a test directly in src/ in the layer of the file it is named for', () => {
+    const through = `import { handler } from './routes/widgets.js'\nhandler()\n`
+    const { code, out } = runChecker({ ...CLEAN, 'index.widgets.integration.test.ts': through })
+    expect(code).toBe(0)
+    expect(out).toContain('nothing breaks docs/layout.md')
+  })
+
+  it('lets a test import the shared helpers in tests/', () => {
+    const helped = `import { load } from './load.js'\nimport { REPO_ROOT } from '@tests/helpers/repo-root.js'\nload(); void REPO_ROOT\n`
+    const { code } = runChecker({ ...CLEAN, 'services/widgets/load.test.ts': helped })
+    expect(code).toBe(0)
+  })
+
   it('ignores packages and paths that leave src/', () => {
     const { code } = runChecker({
       ...CLEAN,
