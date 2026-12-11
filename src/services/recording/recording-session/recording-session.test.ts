@@ -269,3 +269,53 @@ describe('RecordingSession — transcription disabled', () => {
     expect(createDeepgramStream).not.toHaveBeenCalled()
   })
 })
+
+describe('RecordingSession — the audio sent', () => {
+  /** Tell the session the n-th stream it opened put this many seconds on the wire. */
+  const sent = (stream: number, seconds: number) => (createDeepgramStream as jest.Mock).mock.calls[stream][2](seconds)
+
+  it('adds up the seconds by speaker, and starts again once taken', async () => {
+    const sess = new RecordingSession(defaultParams())
+    await sess.onSpeakerStart('u1')
+    await sess.onSpeakerStart('u2')
+    sent(0, 1.5)
+    sent(1, 4)
+    sent(0, 0.5)
+
+    expect(sess.takeSentAudio()).toEqual({
+      speakers: [
+        { speakerId: 'u1', seconds: 2 },
+        { speakerId: 'u2', seconds: 4 },
+      ],
+      keyterms: false,
+    })
+    expect(sess.takeSentAudio().speakers).toEqual([])
+  })
+
+  it('keeps the seconds of a stream Deepgram closed, one that declined, and every stream after stop', async () => {
+    const sess = new RecordingSession(defaultParams({ consentedUserIds: new Set(['u1', 'u2']) }))
+    await sess.onSpeakerStart('u1')
+    sent(0, 10)
+    fakeStreamRegistry[0].emit('close', 1000)
+    await sess.onSpeakerStart('u1')
+    sent(1, 5)
+    await sess.onSpeakerStart('u2')
+    sent(2, 7)
+    sess.addDeclinedUser('u2')
+    await sess.stop()
+
+    expect(sess.takeSentAudio().speakers).toEqual([
+      { speakerId: 'u1', seconds: 15 },
+      { speakerId: 'u2', seconds: 7 },
+    ])
+  })
+
+  it.each([
+    { what: 'keyterms', params: { keyterms: ['Pohlee'] }, keyterms: true },
+    { what: 'keywords, which Nova-3 takes as keyterms', params: { keywords: ['Pohlee:5'] }, keyterms: true },
+    { what: 'only blank ones', params: { keywords: [' '], keyterms: [''] }, keyterms: false },
+    { what: 'keywords on an older model', params: { keywords: ['Pohlee:5'], deepgramModel: 'nova-2' }, keyterms: false },
+  ])('says whether the streams ask for keyterms: $what', ({ params, keyterms }) => {
+    expect(new RecordingSession(defaultParams(params)).takeSentAudio().keyterms).toBe(keyterms)
+  })
+})

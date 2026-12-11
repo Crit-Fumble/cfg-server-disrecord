@@ -1,5 +1,6 @@
 import { ActiveTimeMeter } from '@/services/recording/active-time-meter.js'
 import type { StopReason } from '@/services/recording/session-runner/params.js'
+import type { SentAudio } from '@/services/recording/recording-session/recording-session.js'
 import type { CoreServerClient } from '@/clients/core-server/core-server.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import type { Logger } from '@/clients/logger/logger.js'
@@ -12,6 +13,8 @@ export interface BillingClockParams {
   /** CFG-hosted config. Absent ⇒ self-host, which bills nothing. */
   cfg?: CfgHostedConfig
   core: CoreServerClient
+  /** Take what was sent to Deepgram since the last call: the transcription tick's amount. */
+  takeSentAudio: () => SentAudio
   /** Tell the table, in the recording thread. */
   notify: (content: string) => Promise<unknown>
   /** End the recording. The runner's stop is re-entrant-safe. */
@@ -20,9 +23,9 @@ export interface BillingClockParams {
 }
 
 /**
- * One CFG-hosted recording's billing: the pause-aware `server_uptime` tick, the `transcription` surcharge tick, and the
- * graceful stop when the member runs out of Crit-Coin (#120). The worker reports minutes; core prices them from the
- * session's persisted size (cfg-core-server#305).
+ * One CFG-hosted recording's billing: the pause-aware `server_uptime` tick, the `transcription` tick, and the graceful
+ * stop when the member runs out of Crit-Coin. The worker reports amounts and core prices them: uptime from the session's
+ * size, transcription from the seconds of audio sent to Deepgram.
  */
 export class BillingClock {
   /** Billing-tick timer — only armed when `cfg` is present. */
@@ -39,16 +42,13 @@ export class BillingClock {
    */
   private readonly meter = new ActiveTimeMeter()
   /**
-   * Whether this session incurs the separate `transcription` surcharge tick. True only when CFG-hosted AND the session
-   * runs on the platform Deepgram key (`effectiveMode === 'platform'`). Core prices the surcharge; the worker only
-   * signals that it applies.
+   * Whether this session posts the `transcription` tick: only when CFG-hosted AND on the platform Deepgram key
+   * (`effectiveMode === 'platform'`).
    */
   private transcriptionBilled = false
   /**
-   * Flipped true the first time a transcript event arrives. Gates the transcription surcharge tick alongside
-   * {@link transcriptionBilled} — if the platform Deepgram grant fails (or any other reason transcription silently
-   * breaks), no captions ever flow and the user is NOT charged the surcharge. If transcription delivers at any point in
-   * the session, the full session bills at the surcharge rate (lenient: they got value).
+   * Flipped true the first time a transcript arrives. Until then the seconds sent are held, not posted: a session whose
+   * transcription is broken is never charged for it, and one that delivers late is charged for everything it sent.
    */
   private transcriptionDelivered = false
 
@@ -59,8 +59,8 @@ export class BillingClock {
    * lands during a pause bills exactly the active window that preceded the pause (possibly a full interval), and a tick
    * during recording bills active-up-to-now. Paused time is never billed and active time is never discarded.
    *
-   * Two ticks ride the SAME cadence: the `server_uptime` tick (always, when CFG-hosted — the skill-server container's
-   * by-instance-size uptime) and the `transcription` surcharge tick (only when `transcriptionBilled`).
+   * Two ticks ride the SAME cadence: the `server_uptime` tick (always, when CFG-hosted) and the `transcription` tick
+   * (only when `transcriptionBilled`).
    */
   start(transcriptionBilled: boolean): void {
     this.transcriptionBilled = transcriptionBilled
@@ -84,7 +84,7 @@ export class BillingClock {
     this.meter.resume(Date.now())
   }
 
-  /** A transcript arrived: from now on the surcharge, when it applies, is billed. */
+  /** A transcript arrived: from now on the audio sent, when it is billed at all, is posted. */
   noteTranscript(): void {
     this.transcriptionDelivered = true
   }
@@ -101,32 +101,18 @@ export class BillingClock {
   }
 
   /**
-   * Post the billing tick(s) for `minutes` of active (non-paused) recording. Always posts the `server_uptime` tick
-   * (skill-server container uptime, billed by instance size); additionally posts a separate itemized `transcription`
-   * surcharge tick when this session runs on the platform Deepgram key (`transcriptionBilled`).
+   * Post the billing tick(s): always `server_uptime`, for `minutes` of active (non-paused) recording, and `transcription`
+   * for the audio sent to Deepgram since the last tick, if any.
    *
-   * The `server_uptime` tick is AWAITED so a mid-session insufficient-Crit-Coin 402 triggers a graceful stop (#120). The
-   * `transcription` surcharge tick is intentionally NOT awaited and NEVER drives the stop: only the unified server-uptime
-   * axis is the dunning signal (a transcription-only shortfall still produced a recording the user can keep).
+   * The `server_uptime` tick is AWAITED so a mid-session insufficient-Crit-Coin 402 triggers a graceful stop. The
+   * `transcription` tick is intentionally NOT awaited and NEVER drives the stop: only uptime is the dunning signal (a
+   * transcription-only shortfall still produced a recording the user can keep).
    */
   async postTicks(minutes: number, final: boolean): Promise<void> {
     const cfg = this.params.cfg
     if (!cfg) return
     const suffix = final ? `final ${minutes.toFixed(1)} min` : `${minutes.toFixed(1)} min`
-    // Transcription tick is gated on both INTENT (transcriptionBilled, set at
-    // start from `effectiveMode === 'platform'`) AND DELIVERY
-    // (transcriptionDelivered, flipped the first time a transcript event
-    // arrives). If the platform grant fails or Deepgram is otherwise broken,
-    // no transcripts flow, transcriptionDelivered stays false, and the
-    // surcharge is never posted — the user only pays server_uptime.
-    // Fire-and-forget: a transcription 402 must NOT stop the recording.
-    if (this.transcriptionBilled && this.transcriptionDelivered) {
-      void this.params.core.postBillingTick({
-        resourceType: 'transcription',
-        minutes,
-        label: `Live Transcription: ${suffix}`,
-      })
-    }
+    if (this.transcriptionBilled && this.transcriptionDelivered) this.postTranscription(final)
     // Server-uptime tick: AWAITED, and it is the ONLY tick whose 402 stops the
     // recording. A 402 here means the user is out of Crit-Coin → graceful stop.
     const { insufficientCoins } = await this.params.core.postBillingTick({
@@ -135,6 +121,15 @@ export class BillingClock {
       label: `Recording Server (${cfg.size}): ${suffix}`,
     })
     if (insufficientCoins) await this.outOfCoins()
+  }
+
+  /** Fire-and-forget: a transcription 402 must NOT stop the recording. */
+  private postTranscription(final: boolean): void {
+    const { speakers, keyterms } = this.params.takeSentAudio()
+    const minutes = speakers.reduce((total, { seconds }) => total + seconds, 0) / 60
+    if (minutes === 0) return
+    const label = `Live Transcription: ${final ? 'final ' : ''}${minutes.toFixed(1)} min of speech`
+    void this.params.core.postBillingTick({ resourceType: 'transcription', minutes, speakers, keyterms, label })
   }
 
   /** Mid-session insufficient-Crit-Coin graceful stop (#120), once: see {@link insufficientStopFired}. */

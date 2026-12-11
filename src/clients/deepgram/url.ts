@@ -19,6 +19,26 @@ export function redactDeepgramUrlForLog(url: string): string {
   }
 }
 
+/** Nova-3 refuses the `keywords` parameter with a 400 on the handshake; the older models take it. */
+function takesKeywords(options: DeepgramStreamOptions): boolean {
+  return (options.model ?? 'nova-3') !== 'nova-3'
+}
+
+/**
+ * The `keyterm` phrases a stream opened with these options asks for, which Deepgram charges for by the minute. On
+ * Nova-3 the `keywords` are folded in with their `:boost` suffix stripped, since a keyterm takes no weight
+ * (https://developers.deepgram.com/docs/keyterm). Blanks are dropped (an empty `keyterm=` is a 400 too) and so are
+ * repeats, whatever their case.
+ */
+export function keytermsOf(options: Pick<DeepgramStreamOptions, 'model' | 'keywords' | 'keyterms'>): string[] {
+  const fromKeywords = takesKeywords(options) ? [] : (options.keywords ?? []).map((kw) => kw.replace(/:\d+$/, ''))
+  const byName = new Map<string, string>()
+  for (const term of [...fromKeywords, ...(options.keyterms ?? [])].map((raw) => raw.trim())) {
+    if (term && !byName.has(term.toLowerCase())) byName.set(term.toLowerCase(), term)
+  }
+  return [...byName.values()]
+}
+
 /**
  * Build the Deepgram Live WebSocket URL from a caller's options. Pure — no
  * network, no side effects. Exported so unit tests can lock in the
@@ -57,48 +77,8 @@ export function buildDeepgramUrl(options: DeepgramStreamOptions = {}): string {
   } else if (options.endpointing != null) {
     params.set('endpointing', String(options.endpointing))
   }
-  // Nova-3 does not support the `keywords` parameter — it requires
-  // `keyterm` (singular, repeated) instead. Sending `keywords` with
-  // `model=nova-3` causes Deepgram to reject the WebSocket handshake
-  // with HTTP 400, which silently bricks transcription for every
-  // campaign-bound session (composeTranscriptionKeywords always
-  // produces single-word boosts in the `keywords` channel for TTRPG-style
-  // proper-noun sets). For Nova-3 we fold any `keywords` into the
-  // keyterm list with the `:boost` suffix stripped — Nova-3's keyterm
-  // boost is fixed at the API level and doesn't honor per-term weights.
-  //
-  // See https://developers.deepgram.com/docs/keyterm and
-  // https://developers.deepgram.com/docs/keywords (which calls out the
-  // Nova-3 exclusion explicitly).
-  const model = options.model ?? 'nova-3'
-  const isNova3 = model === 'nova-3'
-  const collectedKeyterms: string[] = []
-  for (const kw of options.keywords ?? []) {
-    if (isNova3) {
-      // Strip the `:boost` suffix (last :digits) and trim. Empty entries
-      // are dropped so an accidental trailing comma in the keyword list
-      // doesn't produce an empty `keyterm=` that Deepgram will also
-      // reject as 400.
-      const bare = kw.replace(/:\d+$/, '').trim()
-      if (bare) collectedKeyterms.push(bare)
-    } else {
-      params.append('keywords', kw)
-    }
-  }
-  for (const kt of options.keyterms ?? []) {
-    const trimmed = kt.trim()
-    if (trimmed) collectedKeyterms.push(trimmed)
-  }
-  // Dedupe case-insensitively before emitting so the URL stays compact
-  // and Deepgram doesn't see duplicate boosts (no functional issue, but
-  // wasted bytes on long campaign sets).
-  const seen = new Set<string>()
-  for (const term of collectedKeyterms) {
-    const key = term.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    params.append('keyterm', term)
-  }
+  for (const kw of takesKeywords(options) ? (options.keywords ?? []) : []) params.append('keywords', kw)
+  for (const term of keytermsOf(options)) params.append('keyterm', term)
   if (options.vadEvents) params.set('vad_events', 'true')
 
   return `${DEEPGRAM_WS_URL}?${params}`

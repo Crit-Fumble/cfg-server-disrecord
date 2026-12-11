@@ -13,7 +13,9 @@
  */
 
 import { createDeepgramStream, type DeepgramStreamingClient, type DeepgramTokenProvider } from '@/clients/deepgram/deepgram.js'
+import { keytermsOf } from '@/clients/deepgram/url.js'
 import type { TranscriptFinalEvent } from '@/types/captions.js'
+import type { DeepgramStreamOptions } from '@/types/deepgram.js'
 import type { Logger } from '@/clients/logger/logger.js'
 import { DEEPGRAM_STREAM_TUNING, OPUS_SAMPLE_RATE } from '@/config/deepgram-stream.js'
 import { Redactions } from '@/services/recording/recording-session/redactions.js'
@@ -46,6 +48,14 @@ export interface RecordingSessionParams {
   logger?: Logger
 }
 
+/** What this recording sent to Deepgram since the last report: the units Deepgram bills. */
+export interface SentAudio {
+  /** Seconds of audio sent, by speaker. Silence is never sent, so it is never here. */
+  speakers: Array<{ speakerId: string; seconds: number }>
+  /** Whether the streams asked for keyterms, which Deepgram charges for on top. */
+  keyterms: boolean
+}
+
 export class RecordingSession {
   /**
    * Pause flag. Public for legacy tests; callers should prefer `setPaused()`
@@ -67,6 +77,8 @@ export class RecordingSession {
 
   private readonly speakerStreams = new Map<string, DeepgramStreamingClient>()
   private readonly speakerNames = new Map<string, string>()
+  /** Seconds sent since the last {@link takeSentAudio}. Apart from the streams, which leave their map as they close. */
+  private readonly sentSeconds = new Map<string, number>()
 
   /** Non-consenters' turns: one `[redacted]` placeholder per run of speech. */
   private readonly redactions = new Redactions({ emit: (event) => this.emit(event), nowSec: () => this.nowSec() })
@@ -144,7 +156,7 @@ export class RecordingSession {
     const existing = this.speakerStreams.get(userId)
     if (existing && !existing.closed) return
 
-    const deepgramStream = createDeepgramStream(this.deepgramTokenProvider, {
+    const options: DeepgramStreamOptions = {
       model: this.deepgramModel,
       language: this.language,
       encoding: 'linear16',
@@ -156,6 +168,9 @@ export class RecordingSession {
       vadEvents: DEEPGRAM_STREAM_TUNING.vadEvents,
       keywords: this.keywords.length > 0 ? this.keywords : undefined,
       keyterms: this.keyterms.length > 0 ? this.keyterms : undefined,
+    }
+    const deepgramStream = createDeepgramStream(this.deepgramTokenProvider, options, (seconds) => {
+      this.sentSeconds.set(userId, (this.sentSeconds.get(userId) ?? 0) + seconds)
     })
 
     this.speakerStreams.set(userId, deepgramStream)
@@ -289,6 +304,14 @@ export class RecordingSession {
       })
     }
     this.speakerStreams.delete(userId)
+  }
+
+  /** The audio sent since the last call, which starts the count again. */
+  takeSentAudio(): SentAudio {
+    const speakers = [...this.sentSeconds].map(([speakerId, seconds]) => ({ speakerId, seconds }))
+    this.sentSeconds.clear()
+    const asked = keytermsOf({ model: this.deepgramModel, keywords: this.keywords, keyterms: this.keyterms })
+    return { speakers, keyterms: asked.length > 0 }
   }
 
   /** Tear down all streams and flush any in-flight redacted turns. */

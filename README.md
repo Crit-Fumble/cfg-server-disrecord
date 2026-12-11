@@ -316,7 +316,9 @@ error. Different servers record concurrently.
 When CFG hosts the container, **server uptime** is billed in CT/min by
 instance size (the same slot-fraction model game servers use), and recordings
 upload to object-storage. Live transcription on the platform Deepgram key is a
-separate itemized `transcription` axis. Local-only none of that applies — you
+separate itemized `transcription` axis, billed by the seconds of audio sent to
+Deepgram for each speaker: silence, and anyone who has not consented, cost
+nothing. Local-only none of that applies — you
 bring your own bot and Deepgram key and pay Deepgram directly. CFG-hosted vs
 local-only is decided purely by whether `CORE_SERVER_URL` is set; see
 `.env.example`.

@@ -58,8 +58,8 @@ jest.mock('ws', () => {
   }
 })
 
-function makeClient(): DeepgramStreamingClient {
-  return new DeepgramStreamingClient(() => ({ value: 'test-key', scheme: 'Token' }), { model: 'nova-3' })
+function makeClient(onAudioSent?: (seconds: number) => void): DeepgramStreamingClient {
+  return new DeepgramStreamingClient(() => ({ value: 'test-key', scheme: 'Token' }), { model: 'nova-3' }, onAudioSent)
 }
 
 /** Drive the connect() promise to resolved state. */
@@ -174,6 +174,47 @@ describe('DeepgramStreamingClient.send()', () => {
     // The very last frame (index 99) is the one we most care about
     // preserving — newest audio.
     expect(retainedIndices[retainedIndices.length - 1]).toBe(99)
+  })
+})
+
+describe('DeepgramStreamingClient audio meter', () => {
+  /** A second of 48 kHz mono linear16. */
+  const ONE_SECOND = 96_000
+  const total = (seconds: number[]) => seconds.reduce((sum, s) => sum + s, 0)
+
+  it('counts the seconds of each frame that goes on the wire, buffered or direct', async () => {
+    const sent: number[] = []
+    const client = makeClient((seconds) => sent.push(seconds))
+    const connectPromise = client.connect()
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    client.send(Buffer.alloc(ONE_SECOND / 2))
+    expect(sent).toEqual([])
+
+    mockWsInstance.open()
+    await connectPromise
+    client.send(Buffer.alloc(ONE_SECOND))
+
+    expect(sent).toEqual([0.5, 1])
+  })
+
+  it('never counts a frame the full connect buffer dropped, a control message, or a frame after close', async () => {
+    const sent: number[] = []
+    const client = makeClient((seconds) => sent.push(seconds))
+    const connectPromise = client.connect()
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    for (let i = 0; i < 7; i++) client.send(Buffer.alloc(ONE_SECOND))
+    mockWsInstance.open()
+    await connectPromise
+    const framesSent = mockWsInstance.send.mock.calls.length
+    expect(framesSent).toBeLessThan(7)
+    expect(total(sent)).toBe(framesSent)
+
+    client.finalize()
+    const closePromise = client.close()
+    mockWsInstance.serverClose(1000, 'normal')
+    await closePromise
+    client.send(Buffer.alloc(ONE_SECOND))
+    expect(total(sent)).toBe(framesSent)
   })
 })
 

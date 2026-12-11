@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { VoiceCapture, type VoiceCaptureParams } from '@/services/voice/voice-capture/voice-capture.js'
 import { PcmCapture } from '@/services/recording/pcm-capture.js'
-import { RecordingSession } from '@/services/recording/recording-session/recording-session.js'
+import { RecordingSession, type SentAudio } from '@/services/recording/recording-session/recording-session.js'
 import type { TranscriptFinalEvent } from '@/types/captions.js'
 import { ChunkRecorder } from '@/services/recording/chunk-recorder.js'
 import { postChunk } from '@/services/discord/thread-poster.js'
@@ -33,7 +33,7 @@ export interface CaptureParams {
  */
 export class Capture {
   readonly pcm: PcmCapture
-  /** Whether this session transcribes on the platform Deepgram key, the one mode the surcharge bills. */
+  /** Whether this session transcribes on the platform Deepgram key, the one mode core bills. */
   readonly onPlatformKey: boolean
   private readonly tokenProvider: DeepgramTokenProvider | null
   private session!: RecordingSession
@@ -159,6 +159,11 @@ export class Capture {
     await this.chunkRecorder?.finalize().catch((err) =>
       this.params.p.logger.warn({ err, recordingId: this.params.p.recordingId }, 'final chunk flush failed'),
     )
+  }
+
+  /** What was sent to Deepgram since the last call; the counts outlive {@link stopTranscription}. */
+  takeSentAudio(): SentAudio {
+    return this.session.takeSentAudio()
   }
 
   stopTranscription(): Promise<void> {

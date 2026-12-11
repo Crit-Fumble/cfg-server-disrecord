@@ -52,6 +52,12 @@ export type DeepgramTokenProvider = () => DeepgramCredential | null | Promise<De
 // but felt unnecessarily chatty; 4s is the sweet spot in practice.
 const KEEPALIVE_INTERVAL_MS = 4_000
 
+/** Every stream is linear16: two bytes a sample. */
+const BYTES_PER_SAMPLE = 2
+
+/** Told the seconds of each audio frame as it goes on the wire. Deepgram bills what it was sent, so this is the meter. */
+export type AudioSentListener = (seconds: number) => void
+
 /**
  * Max bytes of PCM we'll buffer while the WebSocket is still CONNECTING.
  * At 48 kHz × 2 bytes × 1 channel (96 KB/s) this covers 5 seconds of audio —
@@ -96,6 +102,7 @@ export class DeepgramStreamingClient extends EventEmitter {
   constructor(
     private readonly tokenProvider: DeepgramTokenProvider,
     private readonly options: DeepgramStreamOptions = {},
+    private readonly onAudioSent: AudioSentListener = () => {},
   ) {
     super()
   }
@@ -222,7 +229,14 @@ export class DeepgramStreamingClient extends EventEmitter {
       }
       return
     }
-    this.ws.send(pcmBuffer)
+    this.sendAudio(this.ws, pcmBuffer)
+  }
+
+  /** The one way audio reaches the socket: a frame that is dropped before here was never sent, so it is not metered. */
+  private sendAudio(ws: WebSocket, pcmBuffer: Buffer): void {
+    ws.send(pcmBuffer)
+    const bytesPerSecond = (this.options.sampleRate ?? 48_000) * (this.options.channels ?? 1) * BYTES_PER_SAMPLE
+    this.onAudioSent(pcmBuffer.length / bytesPerSecond)
   }
 
   /**
@@ -238,7 +252,7 @@ export class DeepgramStreamingClient extends EventEmitter {
     this.connectBuffer = []
     this.connectBufferBytes = 0
     for (const frame of frames) {
-      this.ws.send(frame)
+      this.sendAudio(this.ws, frame)
     }
   }
 
@@ -326,6 +340,7 @@ export class DeepgramStreamingClient extends EventEmitter {
 export function createDeepgramStream(
   tokenProvider: DeepgramTokenProvider,
   options?: DeepgramStreamOptions,
+  onAudioSent?: AudioSentListener,
 ): DeepgramStreamingClient {
-  return new DeepgramStreamingClient(tokenProvider, options)
+  return new DeepgramStreamingClient(tokenProvider, options, onAudioSent)
 }

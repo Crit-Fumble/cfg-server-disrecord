@@ -93,6 +93,7 @@ export class SessionRunner {
     this.captionThread = new CaptionThread({ ...params, threadId: () => this.thread.id })
     this.billing = new BillingClock({
       ...params,
+      takeSentAudio: () => this.capture.takeSentAudio(),
       notify: (content) => this.captionThread.postBotMessage(content),
       stop: (reason) => void this.stop(reason),
     })
@@ -172,8 +173,8 @@ export class SessionRunner {
     // The recording indicator under ReSesh in the member list.
     this.presence.set()
 
-    // CFG-hosted: arm the pause-aware billing tick. The transcription surcharge is billed only on the platform
-    // Deepgram key, and only once a transcript arrives (BillingClock).
+    // CFG-hosted: arm the pause-aware billing tick. Transcription is billed only on the platform Deepgram key, and only
+    // once a transcript arrives (BillingClock).
     this.billing.start(p.cfg != null && this.capture.onPlatformKey)
 
     // Real-time mp3 chunks into the thread (#131), when the cadence is set.
@@ -352,9 +353,8 @@ export class SessionRunner {
   }
 
   private onTranscript(event: TranscriptFinalEvent): void {
-    // First delivered transcript flips the gate that lets the transcription surcharge bill. Set BEFORE pushing the
-    // caption so a tick that fires concurrently with the first event still sees the flag.
-    this.billing.noteTranscript()
+    // A `[redacted]` placeholder is ours, not Deepgram's: only a real transcript says transcription is delivering.
+    if (!event.isRedacted) this.billing.noteTranscript()
     // `event.words` is deliberately NOT retained — the accumulator's whole job is to keep the session-lifetime record
     // small, and the word array is consumed below (phone-home) rather than at stop. See CaptionAccumulator.
     this.captions.add({

@@ -21,22 +21,26 @@ export interface TranscriptPayload {
   words?: Array<{ word: string; start: number; end: number; confidence: number }>
 }
 
-export interface BillingTickPayload {
-  /**
-   * `server_uptime` — recording skill-server container uptime, billed by
-   * instance size (the unified server-uptime axis).
-   * `transcription` — the optional live-transcription surcharge (platform
-   * Deepgram key only).
-   */
-  resourceType: 'server_uptime' | 'transcription'
-  /**
-   * Active (non-paused) minutes measured by the worker. The worker sends NO
-   * rate — core prices the tick from the session's persisted size (billing
-   * is handled only in core projects).
-   */
+/** The container's uptime: the active (non-paused) minutes since the last tick. */
+export interface UptimeTickPayload {
+  resourceType: 'server_uptime'
   minutes: number
   label: string
 }
+
+/** Live transcription on the platform's Deepgram key: the audio sent to Deepgram since the last tick. */
+export interface TranscriptionTickPayload {
+  resourceType: 'transcription'
+  /** The speakers' seconds together, in minutes. */
+  minutes: number
+  speakers: Array<{ speakerId: string; seconds: number }>
+  /** Whether the streams asked for keyterms, which Deepgram charges for on top. */
+  keyterms: boolean
+  label: string
+}
+
+/** The worker reports amounts and never a rate: core prices every tick. */
+export type BillingTickPayload = UptimeTickPayload | TranscriptionTickPayload
 
 /** A minted Deepgram grant token + its TTL. */
 export interface DeepgramTokenResult {

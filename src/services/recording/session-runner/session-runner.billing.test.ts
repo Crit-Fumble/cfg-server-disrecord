@@ -1,11 +1,13 @@
 /**
- * Unit tests for SessionRunner's #120 mid-session insufficient-Crit-Coin
- * graceful stop (worker side).
+ * Unit tests for SessionRunner's billing ticks: what the transcription tick
+ * reports, and the graceful stop when the member runs out of Crit-Coin.
  *
- * Contract under test (worker side of LOCKED #120):
+ * Contract under test:
+ *   - the `transcription` tick carries the seconds of audio sent to Deepgram
+ *     for each speaker, once, and only when a transcript has arrived.
  *   - the billing clock's postTicks AWAITS the `server_uptime` tick; a 402
  *     (insufficientCoins:true) triggers the out-of-Crit-Coin stop.
- *   - the `transcription` surcharge tick is fire-and-forget and NEVER drives
+ *   - the `transcription` tick is fire-and-forget and NEVER drives
  *     the stop (only the unified server-uptime axis is the dunning signal).
  *   - the out-of-Crit-Coin stop is guarded by a once-flag: exactly ONE
  *     "out of Crit-Coin" channel message and exactly ONE stop(), even though
@@ -16,6 +18,9 @@
  * Collaborators are mocked at the module boundary so the test exercises only
  * the runner's billing→stop orchestration.
  */
+
+/** What each call of the session's takeSentAudio answers; nothing more was sent after that. */
+const mockSentAudio: SentAudio[] = []
 
 jest.mock('@/services/voice/voice-capture/voice-capture.js', () => ({
   VoiceCapture: jest.fn().mockImplementation(() => ({
@@ -67,6 +72,9 @@ import { testSettingsStore } from '@tests/helpers/settings.js'
 import { join } from 'node:path'
 import { SessionRunner } from '@/services/recording/session-runner/session-runner.js'
 import { type SessionRunnerParams } from '@/services/recording/session-runner/params.js'
+import type { SentAudio } from '@/services/recording/recording-session/recording-session.js'
+import type { TranscriptFinalEvent } from '@/types/captions.js'
+import type { BillingTickPayload } from '@/clients/core-server/payloads.js'
 import type { CfgHostedConfig } from '@/config/standalone.js'
 import { DirectDiscordRest } from '@/clients/discord/rest/direct.js'
 
@@ -102,7 +110,7 @@ function fakeClient() {
 
 /** A phone-home core client whose postBillingTick result we control per-test. */
 function makeCore(insufficientByType: Partial<Record<'server_uptime' | 'transcription', boolean>>) {
-  const postBillingTick = jest.fn(async (payload: { resourceType: 'server_uptime' | 'transcription' }) => ({
+  const postBillingTick = jest.fn(async (payload: BillingTickPayload) => ({
     insufficientCoins: insufficientByType[payload.resourceType] ?? false,
   }))
   return {
@@ -141,6 +149,13 @@ function baseParams(core: FakeCore, cfg: CfgHostedConfig | undefined): SessionRu
   }
 }
 
+/** A runner whose capture has its session, as after start(), so a tick can ask what was sent. */
+function listening(core: FakeCore): SessionRunner {
+  const runner = new SessionRunner(baseParams(core, HOSTED))
+  priv(runner).capture = { takeSentAudio: () => mockSentAudio.shift() ?? { speakers: [], keyterms: false } }
+  return runner
+}
+
 /** Reach into the runner's private surface for the unit-level drive. */
 type Privates = {
   billing: {
@@ -149,6 +164,8 @@ type Privates = {
     transcriptionBilled: boolean
     transcriptionDelivered: boolean
   }
+  capture: { takeSentAudio(): SentAudio }
+  onTranscript(event: TranscriptFinalEvent): void
   captionThread: { postBotMessage(content: string): Promise<string | null> }
   thread: { threadId: string | null }
 }
@@ -158,9 +175,73 @@ function priv(c: SessionRunner): Privates {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockSentAudio.length = 0
 })
 
-describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
+const spoken: TranscriptFinalEvent = {
+  speakerId: 'u1',
+  speakerName: 'One',
+  transcript: 'I open the door',
+  isRedacted: false,
+  startSec: 0,
+  endSec: 2,
+  words: [],
+}
+
+describe('SessionRunner — the transcription tick', () => {
+  const transcriptionTicks = (core: FakeCore) =>
+    core.postBillingTick.mock.calls.map(([payload]) => payload).filter((p) => p.resourceType === 'transcription')
+
+  it("reports each speaker's seconds of audio sent, and not the recording's minutes", async () => {
+    const core = makeCore({})
+    const runner = listening(core)
+    priv(runner).billing.transcriptionBilled = true
+    priv(runner).onTranscript(spoken)
+    const speakers = [
+      { speakerId: 'u1', seconds: 90 },
+      { speakerId: 'u2', seconds: 30 },
+    ]
+    mockSentAudio.push({ speakers, keyterms: true })
+
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core)).toEqual([
+      { resourceType: 'transcription', minutes: 2, speakers, keyterms: true, label: 'Live Transcription: 2.0 min of speech' },
+    ])
+    expect(core.postBillingTick).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'server_uptime', minutes: 15 }))
+  })
+
+  it('posts no transcription tick for a stretch in which nobody spoke', async () => {
+    const core = makeCore({})
+    const runner = listening(core)
+    priv(runner).billing.transcriptionBilled = true
+    priv(runner).onTranscript(spoken)
+
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core)).toEqual([])
+    expect(core.postBillingTick).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds what was sent until a transcript arrives, and a [redacted] placeholder is not one', async () => {
+    const core = makeCore({})
+    const runner = listening(core)
+    priv(runner).billing.transcriptionBilled = true
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+
+    priv(runner).onTranscript({ ...spoken, speakerId: 'u9', transcript: '[redacted]', isRedacted: true })
+    await priv(runner).billing.postTicks(15, false)
+    expect(transcriptionTicks(core)).toEqual([])
+    // The seconds are still there to report.
+    expect(mockSentAudio).toHaveLength(1)
+
+    priv(runner).onTranscript(spoken)
+    await priv(runner).billing.postTicks(15, false)
+    expect(transcriptionTicks(core)).toEqual([expect.objectContaining({ minutes: 1 })])
+  })
+})
+
+describe('SessionRunner — insufficient-Crit-Coin graceful stop', () => {
   it('402 on server_uptime → exactly one stop() + exactly one channel message', async () => {
     const core = makeCore({ server_uptime: true })
     const controller = new SessionRunner(baseParams(core, HOSTED))
@@ -209,10 +290,11 @@ describe('SessionRunner #120 — insufficient-Crit-Coin graceful stop', () => {
   })
 
   it('a transcription-tick shortfall NEVER stops — only server_uptime is the signal', async () => {
-    // Force the transcription surcharge to be live + delivered so the tick
-    // actually fires, and make ONLY the transcription tick report 402.
+    // Make transcription billed, delivered and sent so the tick actually
+    // fires, and make ONLY the transcription tick report 402.
     const core = makeCore({ transcription: true, server_uptime: false })
-    const controller = new SessionRunner(baseParams(core, HOSTED))
+    const controller = listening(core)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
     priv(controller).thread.threadId = 'thread-123'
     priv(controller).billing.transcriptionBilled = true
     priv(controller).billing.transcriptionDelivered = true
