@@ -109,9 +109,14 @@ function fakeClient() {
 }
 
 /** A phone-home core client whose postBillingTick result we control per-test. */
-function makeCore(insufficientByType: Partial<Record<'server_uptime' | 'transcription', boolean>>) {
+function makeCore(
+  insufficientByType: Partial<Record<'server_uptime' | 'transcription', boolean>>,
+  /** Answers for the transcription ticks in order: true fails one (a network error or a 5xx). */
+  transcriptionFails: boolean[] = [],
+) {
   const postBillingTick = jest.fn(async (payload: BillingTickPayload) => ({
     insufficientCoins: insufficientByType[payload.resourceType] ?? false,
+    failed: payload.resourceType === 'transcription' ? (transcriptionFails.shift() ?? false) : false,
   }))
   return {
     fetchSessionPolicy: jest.fn(async () => ({ consentedUserIds: [], speakerNames: {} })),
@@ -163,6 +168,7 @@ type Privates = {
     insufficientStopFired: boolean
     transcriptionBilled: boolean
     transcriptionDelivered: boolean
+    unbilled: Map<boolean, Map<string, number>>
   }
   capture: { takeSentAudio(): SentAudio }
   onTranscript(event: TranscriptFinalEvent): void
@@ -172,6 +178,9 @@ type Privates = {
 function priv(c: SessionRunner): Privates {
   return c as unknown as Privates
 }
+
+/** Let the fire-and-forget transcription posts answer. */
+const flushPromises = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -238,6 +247,81 @@ describe('SessionRunner — the transcription tick', () => {
     priv(runner).onTranscript(spoken)
     await priv(runner).billing.postTicks(15, false)
     expect(transcriptionTicks(core)).toEqual([expect.objectContaining({ minutes: 1 })])
+  })
+
+  it("sends a failed tick's seconds again with the next tick, merged by speaker", async () => {
+    const core = makeCore({}, [true])
+    const runner = listening(core)
+    priv(runner).billing.transcriptionBilled = true
+    priv(runner).onTranscript(spoken)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    mockSentAudio.push({
+      speakers: [
+        { speakerId: 'u1', seconds: 30 },
+        { speakerId: 'u2', seconds: 30 },
+      ],
+      keyterms: false,
+    })
+
+    await priv(runner).billing.postTicks(15, false)
+    await flushPromises()
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core).map((t) => t.speakers)).toEqual([
+      [{ speakerId: 'u1', seconds: 60 }],
+      [
+        { speakerId: 'u1', seconds: 90 },
+        { speakerId: 'u2', seconds: 30 },
+      ],
+    ])
+  })
+
+  it('sends seconds with and without keyterms as separate ticks', async () => {
+    const core = makeCore({}, [true])
+    const runner = listening(core)
+    priv(runner).billing.transcriptionBilled = true
+    priv(runner).onTranscript(spoken)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 120 }], keyterms: true })
+
+    await priv(runner).billing.postTicks(15, false)
+    await flushPromises()
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core).slice(1)).toEqual([
+      expect.objectContaining({ keyterms: false, minutes: 1 }),
+      expect.objectContaining({ keyterms: true, minutes: 2 }),
+    ])
+  })
+
+  it('does not send a tick again when core answered it, a 402 included, and a 402 never stops the recording', async () => {
+    const core = makeCore({ transcription: true })
+    const runner = listening(core)
+    const stopSpy = jest.spyOn(runner, 'stop').mockResolvedValue(undefined)
+    priv(runner).billing.transcriptionBilled = true
+    priv(runner).onTranscript(spoken)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+
+    await priv(runner).billing.postTicks(15, false)
+    await flushPromises()
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core)).toHaveLength(1)
+    expect(stopSpy).not.toHaveBeenCalled()
+  })
+
+  it('logs and drops a failed final tick, which has no next tick to carry it', async () => {
+    const core = makeCore({}, [true])
+    const runner = listening(core)
+    priv(runner).billing.transcriptionBilled = true
+    priv(runner).onTranscript(spoken)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+
+    await priv(runner).billing.postTicks(1, true)
+    await flushPromises()
+
+    expect(priv(runner).billing.unbilled.size).toBe(0)
+    expect(transcriptionTicks(core)).toHaveLength(1)
   })
 })
 

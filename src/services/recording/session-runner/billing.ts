@@ -51,6 +51,11 @@ export class BillingClock {
    * transcription is broken is never charged for it, and one that delivers late is charged for everything it sent.
    */
   private transcriptionDelivered = false
+  /**
+   * Seconds whose transcription tick failed (a network error or a 5xx), by whether the streams asked for keyterms, then
+   * by speaker. The next tick sends them again, so a flaky request never drops speech that Deepgram has already billed.
+   */
+  private readonly unbilled = new Map<boolean, Map<string, number>>()
 
   constructor(private readonly params: BillingClockParams) {}
 
@@ -123,13 +128,44 @@ export class BillingClock {
     if (insufficientCoins) await this.outOfCoins()
   }
 
-  /** Fire-and-forget: a transcription 402 must NOT stop the recording. */
+  /**
+   * Fire-and-forget: a transcription 402 must NOT stop the recording. What a failed tick carried goes back to
+   * {@link unbilled} for the next tick; a failed final tick has no next one, so its seconds are logged and dropped.
+   * Seconds with and without keyterms are sent as separate ticks, since keyterms cost more.
+   */
   private postTranscription(final: boolean): void {
-    const { speakers, keyterms } = this.params.takeSentAudio()
-    const minutes = speakers.reduce((total, { seconds }) => total + seconds, 0) / 60
-    if (minutes === 0) return
-    const label = `Live Transcription: ${final ? 'final ' : ''}${minutes.toFixed(1)} min of speech`
-    void this.params.core.postBillingTick({ resourceType: 'transcription', minutes, speakers, keyterms, label })
+    const sent = this.params.takeSentAudio()
+    this.addUnbilled(sent.keyterms, sent.speakers)
+    const batches = [...this.unbilled].map(([keyterms, bySpeaker]) => ({
+      keyterms,
+      speakers: [...bySpeaker].map(([speakerId, seconds]) => ({ speakerId, seconds })),
+    }))
+    this.unbilled.clear()
+    for (const { keyterms, speakers } of batches) {
+      const minutes = speakers.reduce((total, { seconds }) => total + seconds, 0) / 60
+      if (minutes === 0) continue
+      const label = `Live Transcription: ${final ? 'final ' : ''}${minutes.toFixed(1)} min of speech`
+      void this.params.core
+        .postBillingTick({ resourceType: 'transcription', minutes, speakers, keyterms, label })
+        .then(({ failed }) => {
+          if (!failed) return
+          if (final) {
+            this.params.logger.warn(
+              { recordingId: this.params.recordingId, minutes },
+              'final transcription tick failed; its speech goes unbilled',
+            )
+            return
+          }
+          this.addUnbilled(keyterms, speakers)
+        })
+    }
+  }
+
+  private addUnbilled(keyterms: boolean, speakers: SentAudio['speakers']): void {
+    if (speakers.length === 0) return
+    const bySpeaker = this.unbilled.get(keyterms) ?? new Map<string, number>()
+    for (const { speakerId, seconds } of speakers) bySpeaker.set(speakerId, (bySpeaker.get(speakerId) ?? 0) + seconds)
+    this.unbilled.set(keyterms, bySpeaker)
   }
 
   /** Mid-session insufficient-Crit-Coin graceful stop (#120), once: see {@link insufficientStopFired}. */
