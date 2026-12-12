@@ -55,7 +55,7 @@ describe('CoreServerClient — self-host (no CFG config)', () => {
     const result = await client.postBillingTick({ resourceType: 'server_uptime', minutes: 1, label: 'x' })
     // Self-host never bills, so it never reports insufficient coins — a
     // self-host session must never be torn down by the billing path (#120).
-    expect(result).toEqual({ insufficientCoins: false })
+    expect(result).toEqual({ insufficientCoins: false, delivered: true })
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -113,8 +113,8 @@ describe('CoreServerClient — CFG-hosted', () => {
       minutes: 2.5,
       resourceType: 'server_uptime',
     })
-    // 2xx ⇒ not insufficient (the recording keeps running).
-    expect(result).toEqual({ insufficientCoins: false })
+    // 2xx ⇒ not insufficient (the recording keeps running) and delivered.
+    expect(result).toEqual({ insufficientCoins: false, delivered: true })
   })
 
   it('fetchDeepgramToken POSTs to the deepgram-token route and returns the grant', async () => {
@@ -149,36 +149,39 @@ describe('CoreServerClient — CFG-hosted', () => {
     )
     const client = new CoreServerClient(HOSTED, logger)
     const result = await client.postBillingTick({ resourceType: 'server_uptime', minutes: 1, label: 'x' })
-    expect(result).toEqual({ insufficientCoins: true })
+    // 402 ⇒ insufficient, and never retried by the transcription path (#141).
+    expect(result).toEqual({ insufficientCoins: true, delivered: false })
   })
 
   it('postBillingTick treats a 402 with a MISSING/garbage body as insufficient (status is authoritative)', async () => {
     fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('not-json', { status: 402 }))
     const client = new CoreServerClient(HOSTED, logger)
     const result = await client.postBillingTick({ resourceType: 'server_uptime', minutes: 1, label: 'x' })
-    expect(result).toEqual({ insufficientCoins: true })
+    // 402 ⇒ insufficient, and never retried by the transcription path (#141).
+    expect(result).toEqual({ insufficientCoins: true, delivered: false })
   })
 
   it('postBillingTick does NOT stop on a 500 (transient failure is a best-effort no-op)', async () => {
     fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 500 }))
     const client = new CoreServerClient(HOSTED, logger)
     const result = await client.postBillingTick({ resourceType: 'server_uptime', minutes: 1, label: 'x' })
-    // CRITICAL: a flaky meter must not tear down an in-progress recording.
-    expect(result).toEqual({ insufficientCoins: false })
+    // CRITICAL: a flaky meter must not tear down an in-progress recording; the
+    // tick is reported as undelivered so the transcription seconds are retried (#141).
+    expect(result).toEqual({ insufficientCoins: false, delivered: false })
   })
 
   it('postBillingTick does NOT stop on a 503 (transient failure is a best-effort no-op)', async () => {
     fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }))
     const client = new CoreServerClient(HOSTED, logger)
     const result = await client.postBillingTick({ resourceType: 'server_uptime', minutes: 1, label: 'x' })
-    expect(result).toEqual({ insufficientCoins: false })
+    expect(result).toEqual({ insufficientCoins: false, delivered: false })
   })
 
   it('postBillingTick does NOT stop on a thrown/network error (best-effort no-op)', async () => {
     fetchSpy = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('ECONNREFUSED'))
     const client = new CoreServerClient(HOSTED, logger)
     const result = await client.postBillingTick({ resourceType: 'server_uptime', minutes: 1, label: 'x' })
-    expect(result).toEqual({ insufficientCoins: false })
+    expect(result).toEqual({ insufficientCoins: false, delivered: false })
   })
 
   // ── cs#352: deliver-time attachment report-back ───────────────────────────

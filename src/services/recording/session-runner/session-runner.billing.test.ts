@@ -323,3 +323,89 @@ describe('SessionRunner — insufficient-Crit-Coin graceful stop', () => {
     expect(stopSpy).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * #141: a `transcription` tick whose POST fails (a network error or a 5xx) must
+ * hand its seconds to the next tick, so the platform still gets paid for the
+ * speech it did transcribe. A 402 is the one failure that is NOT retried: it
+ * neither stops the recording nor re-bills.
+ */
+describe('SessionRunner — a failed transcription tick gives its seconds back (#141)', () => {
+  /** A core whose `transcription` ticks follow `outcomes`; the last one repeats. */
+  function scriptedCore(outcomes: Array<{ insufficientCoins?: boolean; delivered?: boolean }>) {
+    let call = 0
+    const postBillingTick = jest.fn(async (payload: BillingTickPayload) => {
+      if (payload.resourceType !== 'transcription') return { insufficientCoins: false, delivered: true }
+      const outcome = outcomes[Math.min(call++, outcomes.length - 1)] ?? { delivered: true }
+      return {
+        insufficientCoins: outcome.insufficientCoins ?? false,
+        delivered: outcome.delivered ?? true,
+      }
+    })
+    return {
+      fetchSessionPolicy: jest.fn(async () => ({ consentedUserIds: [], speakerNames: {} })),
+      postTranscript: jest.fn(),
+      postBillingTick,
+    }
+  }
+
+  /** A listening runner whose transcription ticks are billed and unblocked. */
+  function billingRunner(core: ReturnType<typeof scriptedCore>): SessionRunner {
+    const runner = listening(core as never)
+    const billing = priv(runner).billing as unknown as {
+      transcriptionBilled: boolean
+      transcriptionDelivered: boolean
+    }
+    billing.transcriptionBilled = true
+    billing.transcriptionDelivered = true
+    return runner
+  }
+
+  const transcriptionTicks = (core: ReturnType<typeof scriptedCore>) =>
+    core.postBillingTick.mock.calls.map(([payload]) => payload).filter((p) => p.resourceType === 'transcription')
+
+  it("bills a failed tick's seconds on the next tick", async () => {
+    const core = scriptedCore([{ delivered: false }, { delivered: true }])
+    const runner = billingRunner(core)
+
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+    expect(transcriptionTicks(core)).toEqual([expect.objectContaining({ minutes: 1 })])
+
+    // The retry carries the failed tick's 60 s plus the 30 s sent since.
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 30 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+    expect(transcriptionTicks(core)).toEqual([
+      expect.objectContaining({ minutes: 1 }),
+      expect.objectContaining({ minutes: 1.5 }),
+    ])
+  })
+
+  it('holds the seconds across repeated failures and bills them once', async () => {
+    const core = scriptedCore([{ delivered: false }, { delivered: false }, { delivered: true }])
+    const runner = billingRunner(core)
+
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core).map((t) => t.minutes)).toEqual([1, 2, 3])
+  })
+
+  it('drops the seconds of a 402 tick, never re-bills them, and never stops', async () => {
+    const core = scriptedCore([{ insufficientCoins: true }])
+    const runner = billingRunner(core)
+    const stopSpy = jest.spyOn(runner, 'stop').mockResolvedValue(undefined)
+
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 60 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+    mockSentAudio.push({ speakers: [{ speakerId: 'u1', seconds: 30 }], keyterms: false })
+    await priv(runner).billing.postTicks(15, false)
+
+    expect(transcriptionTicks(core).map((t) => t.minutes)).toEqual([1, 0.5])
+    expect(stopSpy).not.toHaveBeenCalled()
+  })
+})

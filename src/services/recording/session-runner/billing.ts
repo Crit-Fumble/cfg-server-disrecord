@@ -51,6 +51,11 @@ export class BillingClock {
    * transcription is broken is never charged for it, and one that delivers late is charged for everything it sent.
    */
   private transcriptionDelivered = false
+  /**
+   * Seconds a `transcription` tick failed to deliver (network error or a non-2xx that is not a 402), held for the
+   * next tick (#141). Without this the speech was transcribed, billed to nobody, and paid for by the platform.
+   */
+  private pendingTranscription: SentAudio | null = null
 
   constructor(private readonly params: BillingClockParams) {}
 
@@ -112,7 +117,7 @@ export class BillingClock {
     const cfg = this.params.cfg
     if (!cfg) return
     const suffix = final ? `final ${minutes.toFixed(1)} min` : `${minutes.toFixed(1)} min`
-    if (this.transcriptionBilled && this.transcriptionDelivered) this.postTranscription(final)
+    if (this.transcriptionBilled && this.transcriptionDelivered) void this.postTranscription(final)
     // Server-uptime tick: AWAITED, and it is the ONLY tick whose 402 stops the
     // recording. A 402 here means the user is out of Crit-Coin → graceful stop.
     const { insufficientCoins } = await this.params.core.postBillingTick({
@@ -123,13 +128,33 @@ export class BillingClock {
     if (insufficientCoins) await this.outOfCoins()
   }
 
-  /** Fire-and-forget: a transcription 402 must NOT stop the recording. */
-  private postTranscription(final: boolean): void {
-    const { speakers, keyterms } = this.params.takeSentAudio()
-    const minutes = speakers.reduce((total, { seconds }) => total + seconds, 0) / 60
+  /**
+   * Fire-and-forget: a transcription 402 must NOT stop the recording.
+   *
+   * A tick that fails to reach core (network error or a non-2xx that is not a 402) hands its seconds to the next tick
+   * (#141), so the platform still gets paid for the speech it did transcribe. A 402 is the one failure that is dropped:
+   * the member is out of Crit-Coin, re-posting the same amount would only fail again (see the issue's "nor re-bills").
+   */
+  private async postTranscription(final: boolean): Promise<void> {
+    const taken = this.params.takeSentAudio()
+    const sent = mergeSentAudio(this.pendingTranscription, taken)
+    const minutes = sent.speakers.reduce((total, { seconds }) => total + seconds, 0) / 60
     if (minutes === 0) return
     const label = `Live Transcription: ${final ? 'final ' : ''}${minutes.toFixed(1)} min of speech`
-    void this.params.core.postBillingTick({ resourceType: 'transcription', minutes, speakers, keyterms, label })
+    const { speakers, keyterms } = sent
+    const { insufficientCoins, delivered } = await this.params.core
+      .postBillingTick({ resourceType: 'transcription', minutes, speakers, keyterms, label })
+      .catch((err: unknown) => {
+        this.params.logger.warn({ err }, 'transcription tick threw')
+        return { insufficientCoins: false, delivered: false }
+      })
+    if (insufficientCoins) {
+      // 402: the member is out of Crit-Coin. Never re-bill, never stop (only server_uptime stops).
+      this.pendingTranscription = null
+      return
+    }
+    if (delivered === false) this.pendingTranscription = sent
+    else this.pendingTranscription = null
   }
 
   /** Mid-session insufficient-Crit-Coin graceful stop (#120), once: see {@link insufficientStopFired}. */
@@ -142,5 +167,21 @@ export class BillingClock {
     // stop() is re-entrant-safe; fire-and-forget so this tick's caller (the awaited server_uptime POST inside stop()'s
     // final tick, OR the periodic timer) returns promptly rather than awaiting the whole mix/upload/post pipeline.
     this.params.stop('insufficient-coins')
+  }
+}
+
+/**
+ * Combine the seconds a failed tick held with what was sent since, summing each speaker's seconds in first-seen order
+ * (#141). `keyterms` stays true if either stream asked for them, because the retried post asks for them too.
+ */
+function mergeSentAudio(held: SentAudio | null, taken: SentAudio): SentAudio {
+  if (!held) return taken
+  const seconds = new Map<string, number>()
+  for (const { speakerId, seconds: speakerSeconds } of [...held.speakers, ...taken.speakers]) {
+    seconds.set(speakerId, (seconds.get(speakerId) ?? 0) + speakerSeconds)
+  }
+  return {
+    speakers: [...seconds].map(([speakerId, speakerSeconds]) => ({ speakerId, seconds: speakerSeconds })),
+    keyterms: held.keyterms || taken.keyterms,
   }
 }
