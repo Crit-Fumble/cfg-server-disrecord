@@ -353,8 +353,14 @@ export class CoreServerClient {
    * recording — billing is best-effort, but recording integrity is not
    * sacrificed to a flaky meter.
    */
-  async postBillingTick(payload: BillingTickPayload): Promise<{ insufficientCoins: boolean }> {
-    if (!this.cfg) return { insufficientCoins: false }
+  /**
+   * Post one billing tick. `delivered` says whether core took the amount: a
+   * network error or a non-2xx that is not a 402 is a failed tick, and the
+   * caller hands its seconds to the next one (#141). A 402 is `delivered:
+   * false` with `insufficientCoins: true` — the amount is never retried.
+   */
+  async postBillingTick(payload: BillingTickPayload): Promise<{ insufficientCoins: boolean; delivered: boolean }> {
+    if (!this.cfg) return { insufficientCoins: false, delivered: true }
     const url = this.url('/api/v1/billing/uptime-tick')
     try {
       const res = await fetch(url, {
@@ -362,7 +368,7 @@ export class CoreServerClient {
         headers: this.headers(),
         body: JSON.stringify({ installationId: this.cfg.installationId, ...payload }),
       })
-      if (res.ok) return { insufficientCoins: false }
+      if (res.ok) return { insufficientCoins: false, delivered: true }
       // Any 402 means the user is out of Crit-Coin — parse the body
       // defensively (it may be absent/malformed) but treat the STATUS as
       // authoritative. This is the only branch that stops a recording.
@@ -372,7 +378,7 @@ export class CoreServerClient {
           { status: res.status, resourceType: payload.resourceType, minutes: payload.minutes },
           'billing tick POST 402 — insufficient Crit-Coin',
         )
-        return { insufficientCoins: true }
+        return { insufficientCoins: true, delivered: false }
       }
       // Every other non-2xx is a transient/unexpected failure: warn, but keep
       // the recording running (best-effort no-op).
@@ -380,10 +386,10 @@ export class CoreServerClient {
         { status: res.status, resourceType: payload.resourceType, minutes: payload.minutes },
         'billing tick POST non-2xx',
       )
-      return { insufficientCoins: false }
+      return { insufficientCoins: false, delivered: false }
     } catch (err) {
       this.logger?.warn({ err }, 'billing tick POST threw')
-      return { insufficientCoins: false }
+      return { insufficientCoins: false, delivered: false }
     }
   }
 }
