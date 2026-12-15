@@ -174,7 +174,7 @@ export class BillingClock {
     this.insufficientStopFired = true
     this.params.logger.warn({ recordingId: this.params.recordingId }, 'out of Crit-Coin — stopping recording (#120)')
     // Best-effort user-facing notice in the thread.
-    await this.params.notify('Out of Crit-Coin — recording ended.')
+    await this.params.notify('Out of Crit Coins — recording ended.')
     // stop() is re-entrant-safe; fire-and-forget so this tick's caller (the awaited server_uptime POST inside stop()'s
     // final tick, OR the periodic timer) returns promptly rather than awaiting the whole mix/upload/post pipeline.
     this.params.stop('insufficient-coins')

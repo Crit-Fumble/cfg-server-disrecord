@@ -338,7 +338,7 @@ describe('SessionRunner — insufficient-Crit-Coin graceful stop', () => {
 
     expect(stopSpy).toHaveBeenCalledTimes(1)
     expect(postBotSpy).toHaveBeenCalledTimes(1)
-    expect(postBotSpy).toHaveBeenCalledWith('Out of Crit-Coin — recording ended.')
+    expect(postBotSpy).toHaveBeenCalledWith('Out of Crit Coins — recording ended.')
     expect(priv(controller).billing.insufficientStopFired).toBe(true)
   })
 

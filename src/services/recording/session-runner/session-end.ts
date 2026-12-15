@@ -73,7 +73,7 @@ const END_RESOLVED_TEXT: Record<StopReason, string> = {
   'scheduled-end': 'Recording ended — the scheduled end time passed and nobody kept it going.',
   'event-ended': 'Recording ended — the Discord event ended.',
   'bot-disconnected': 'Recording ended — the bot was disconnected from voice.',
-  'insufficient-coins': 'Recording ended — out of Crit-Coin.',
+  'insufficient-coins': 'Recording ended — out of Crit Coins.',
   'user-button': 'Recording ended.',
   'control-stop': 'Recording ended.',
   shutdown: 'Recording ended.',
