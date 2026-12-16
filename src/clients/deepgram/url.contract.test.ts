@@ -196,8 +196,8 @@ describe('Deepgram URL contract — production worker config', () => {
     expect(q.get('punctuate')).toBe('true')
     expect(q.get('smart_format')).toBe('true')
     expect(q.get('interim_results')).toBe('true')
-    expect(q.get('utterance_end_ms')).toBe('3000')
-    expect(q.get('endpointing')).toBe('2000')
+    expect(q.get('utterance_end_ms')).toBe('1500')
+    expect(q.get('endpointing')).toBe('1000')
     expect(q.get('vad_events')).toBe('true')
     // Forbidden on Nova-3:
     expect(q.has('keywords')).toBe(false)

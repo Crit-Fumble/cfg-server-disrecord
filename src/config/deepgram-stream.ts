@@ -16,42 +16,26 @@ export interface DeepgramStreamTuning {
 
 export const DEEPGRAM_STREAM_TUNING: DeepgramStreamTuning = {
   /**
-   * Wall-clock silence (ms) before we force a Deepgram `Finalize`, AND the
-   * value sent as `utterance_end_ms`.
+   * Wall-clock silence (ms) before we force a Deepgram `Finalize`, AND the value sent as `utterance_end_ms`.
    *
-   * This is the DOMINANT segment-length control, not `endpointing` below.
-   * Discord only sends frames while someone is speaking, so when a speaker
-   * stops there is no trailing silence in the stream at all — Deepgram cannot
-   * endpoint on something it never receives, and the timer in onSpeakerEnd is
-   * what actually closes the segment.
+   * This is the DOMINANT segment-length control, not `endpointing` below. Discord only sends frames while someone is
+   * speaking, so when a speaker stops there is no trailing silence in the stream at all: Deepgram cannot endpoint on
+   * something it never receives, and the timer in FinalizeTimers is what closes the segment.
    *
-   * 3000 (owner request, 2026-07-22: trade latency for accuracy until
-   * transcription moves in-house). At 1500 a speaker who pauses ~2s between
-   * sentences gets a forced finalize at EVERY sentence break, which causes two
-   * problems at once:
-   *
-   *   - short segments starve the model of context, so context-resolvable
-   *     phrases degrade ("Encourage" heard as "In College") — see #10
-   *   - one message per final, so a slow monologue posts dozens of thread
-   *     messages per minute — see #11
-   *
-   * 3000ms merges sentences separated by a normal speaking pause into one
-   * segment. Cost: a final lands up to 1.5s later than at 1500: accuracy,
-   * not latency, is what this trades for.
+   * It is also nearly all of a caption's delay: Deepgram answers a Finalize in about 300 ms. A shorter wait shows lines
+   * sooner, but cuts a slow speaker's sentence at each pause, and a short segment gives the model less context to tell
+   * words that sound alike apart ("sees" heard as "seize"). Deepgram takes no less than 1000.
    */
-  utteranceEndMs: 3000,
+  utteranceEndMs: 1500,
   /**
-   * Trailing-silence threshold (ms) before Deepgram emits the final
-   * transcript for a speech segment. Only bites for pauses WITHIN a speaking
-   * burst (Discord's speaking hangover keeps frames flowing briefly); the
-   * end-of-utterance case is handled by the forced Finalize above.
+   * Trailing-silence threshold (ms) before Deepgram emits the final transcript for a speech segment. Only bites for
+   * pauses WITHIN a speaking burst (Discord's speaking hangover keeps frames flowing briefly, and an open mic never
+   * stops them); the end-of-utterance case is handled by the forced Finalize above.
    *
-   * 500ms clips the last 1–2 words off sentences that trail off softly; 2000
-   * (set alongside utteranceEndMs) keeps mid-sentence thinking pauses from
-   * splitting a thought in half. Must stay UNDER utteranceEndMs so the
-   * UtteranceEnd message still fires after the final.
+   * 500 clips the last words off sentences that trail off softly. Must stay UNDER utteranceEndMs so the UtteranceEnd
+   * message still fires after the final.
    */
-  endpointing: 2000,
+  endpointing: 1000,
   /** Deepgram per-frame speech-detection telemetry; not consumed yet. */
   vadEvents: true,
 }
