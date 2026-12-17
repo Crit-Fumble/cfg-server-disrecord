@@ -44,20 +44,20 @@ describe('startGateway — endpoints', () => {
   })
 
   it('builds the client on the configured API base', async () => {
-    await startGateway('tok', silentLogger, { apiBase: 'http://spacebar:3001/api' })
-    expect(constructed[0]?.rest).toEqual({ api: 'http://spacebar:3001/api' })
+    await startGateway('tok', silentLogger, { apiBase: 'http://chat-api:3001/api' })
+    expect(constructed[0]?.rest).toEqual({ api: 'http://chat-api:3001/api' })
   })
 
   it('leaves the gateway answer alone when no gateway URL is set', async () => {
-    const client = await startGateway('tok', silentLogger, { apiBase: 'http://spacebar:3001/api' })
+    const client = await startGateway('tok', silentLogger, { apiBase: 'http://chat-api:3001/api' })
     expect(await client.rest.get('/gateway/bot')).toEqual({ url: 'ws://public.invalid', shards: 1 })
   })
 
   it('pins the gateway URL when one is set', async () => {
     const client = await startGateway('tok', silentLogger, {
-      apiBase: 'http://spacebar:3001/api',
-      gatewayUrl: 'ws://spacebar-gateway:3002',
+      apiBase: 'http://chat-api:3001/api',
+      gatewayUrl: 'ws://chat-gateway:3002',
     })
-    expect(await client.rest.get('/gateway/bot')).toEqual({ url: 'ws://spacebar-gateway:3002', shards: 1 })
+    expect(await client.rest.get('/gateway/bot')).toEqual({ url: 'ws://chat-gateway:3002', shards: 1 })
   })
 })

@@ -54,22 +54,22 @@ describe('startStandalone — the boot line', () => {
   it('names the settings file and the hosts it was given', async () => {
     const line = await bootLine({
       DISRECORD_SETTINGS_PATH: '/data/disrecord/other.json',
-      DISRECORD_DISCORD_API_BASE: 'http://cfg-platform-spacebar-test:3001/api',
-      DISRECORD_DISCORD_GATEWAY_URL: 'ws://cfg-platform-spacebar-gateway-test:3002',
+      DISRECORD_DISCORD_API_BASE: 'http://chat-api-test:3001/api',
+      DISRECORD_DISCORD_GATEWAY_URL: 'ws://chat-gateway-test:3002',
     })
     expect(line).toMatchObject({
       settingsPath: '/data/disrecord/other.json',
-      discordApiHost: 'cfg-platform-spacebar-test:3001',
-      discordGatewayHost: 'cfg-platform-spacebar-gateway-test:3002',
+      discordApiHost: 'chat-api-test:3001',
+      discordGatewayHost: 'chat-gateway-test:3002',
     })
   })
 
   it('logs the host alone: never a user, a password or the path of either URL', async () => {
     const line = await bootLine({
-      DISRECORD_DISCORD_API_BASE: 'https://bot:hunter2@spacebar.example.invalid/api',
+      DISRECORD_DISCORD_API_BASE: 'https://bot:hunter2@chat.example.invalid/api',
       DISRECORD_DISCORD_GATEWAY_URL: 'wss://bot:hunter2@gateway.example.invalid/?token=abc',
     })
-    expect(line.discordApiHost).toBe('spacebar.example.invalid')
+    expect(line.discordApiHost).toBe('chat.example.invalid')
     expect(line.discordGatewayHost).toBe('gateway.example.invalid')
     const text = JSON.stringify(line)
     expect(text).not.toContain('hunter2')

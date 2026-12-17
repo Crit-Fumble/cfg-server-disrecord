@@ -17,15 +17,15 @@ describe('pinGatewayUrl', () => {
     const { client } = fakeClient({
       [Routes.gatewayBot()]: { url: 'ws://localhost:11000/public', shards: 1, session_start_limit: limits },
     })
-    pinGatewayUrl(client, 'ws://spacebar-gateway:3002')
+    pinGatewayUrl(client, 'ws://chat-gateway:3002')
     const answer = await (client as { rest: { get: (route: string) => Promise<unknown> } }).rest.get(Routes.gatewayBot())
-    expect(answer).toEqual({ url: 'ws://spacebar-gateway:3002', shards: 1, session_start_limit: limits })
+    expect(answer).toEqual({ url: 'ws://chat-gateway:3002', shards: 1, session_start_limit: limits })
   })
 
   it('passes every other route through untouched, with its options', async () => {
     const channel = { id: '1', url: 'https://not-a-gateway.invalid' }
     const { client, get } = fakeClient({ [Routes.channel('1')]: channel })
-    pinGatewayUrl(client, 'ws://spacebar-gateway:3002')
+    pinGatewayUrl(client, 'ws://chat-gateway:3002')
     const rest = (client as { rest: { get: (route: string, options?: unknown) => Promise<unknown> } }).rest
     expect(await rest.get(Routes.channel('1'), { auth: false })).toBe(channel)
     expect(get).toHaveBeenCalledWith(Routes.channel('1'), { auth: false })

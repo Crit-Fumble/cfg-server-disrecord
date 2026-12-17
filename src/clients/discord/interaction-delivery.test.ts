@@ -114,8 +114,8 @@ describe('fetchInteractionDelivery — api base', () => {
 
   it('asks the configured base, and nowhere else', async () => {
     const fetchMock = mockFetch()
-    await fetchInteractionDelivery('tok', makeLogger(), 'http://spacebar:3001/api')
+    await fetchInteractionDelivery('tok', makeLogger(), 'http://chat-api:3001/api')
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith('http://spacebar:3001/api/v10/applications/@me', expect.anything())
+    expect(fetchMock).toHaveBeenCalledWith('http://chat-api:3001/api/v10/applications/@me', expect.anything())
   })
 })

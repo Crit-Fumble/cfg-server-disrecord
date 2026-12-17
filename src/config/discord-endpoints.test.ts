@@ -31,13 +31,13 @@ describe('resolveStandaloneConfig — discord endpoints', () => {
 
   it('takes all three from the environment, without a trailing slash', () => {
     setEnv({
-      DISRECORD_DISCORD_API_BASE: 'http://spacebar:3001/api/',
-      DISRECORD_DISCORD_GATEWAY_URL: 'ws://spacebar-gateway:3002/',
+      DISRECORD_DISCORD_API_BASE: 'http://chat-api:3001/api/',
+      DISRECORD_DISCORD_GATEWAY_URL: 'ws://chat-gateway:3002/',
       DISRECORD_DISCORD_WEB_BASE: 'https://chat.example.invalid/app',
     })
     expect(resolveStandaloneConfig().discord).toEqual({
-      apiBase: 'http://spacebar:3001/api',
-      gatewayUrl: 'ws://spacebar-gateway:3002',
+      apiBase: 'http://chat-api:3001/api',
+      gatewayUrl: 'ws://chat-gateway:3002',
       webBase: 'https://chat.example.invalid/app',
     })
   })
@@ -50,9 +50,9 @@ describe('resolveStandaloneConfig — discord endpoints', () => {
   })
 
   it.each([
-    ['DISRECORD_DISCORD_API_BASE', 'spacebar:3001/api'],
-    ['DISRECORD_DISCORD_API_BASE', 'ws://spacebar:3001/api'],
-    ['DISRECORD_DISCORD_GATEWAY_URL', 'http://spacebar-gateway:3002'],
+    ['DISRECORD_DISCORD_API_BASE', 'chat-api:3001/api'],
+    ['DISRECORD_DISCORD_API_BASE', 'ws://chat-api:3001/api'],
+    ['DISRECORD_DISCORD_GATEWAY_URL', 'http://chat-gateway:3002'],
     ['DISRECORD_DISCORD_WEB_BASE', 'not a url'],
   ])('refuses to boot on a malformed %s, and does not echo the value', (name, value) => {
     setEnv({ [name]: value })

@@ -112,7 +112,7 @@ function fakeClient(voiceMemberIds: string[]) {
     channels: {
       fetch: jest.fn(async (id: string) => {
         // voiceChannelId lookup → a voice channel with members. Known by its
-        // type alone: no `bitrate`, the way a Spacebar instance sends one.
+        // type alone: no `bitrate`, which another server may not send.
         if (id === 'vc-1') {
           const members = new Map<string, unknown>()
           for (const m of voiceMemberIds) members.set(m, {})

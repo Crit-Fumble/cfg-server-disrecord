@@ -2,7 +2,7 @@
  * A voice channel is known by its type.
  *
  * discord.js's `isVoiceBased()` looks for a `bitrate` field, which a server
- * that speaks the Discord API need not send (a Spacebar instance does not).
+ * that speaks the Discord API need not send.
  * Every voice-channel check in the container goes through this helper instead.
  */
 

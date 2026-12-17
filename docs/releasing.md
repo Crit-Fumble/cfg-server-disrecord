@@ -50,18 +50,18 @@ against its local e2e stack (`npm run test:up`). It needs no Discord token:
 ```sh
 cd dev/e2e-tests
 node scripts/_disrecord-fixture-image.mjs --rebuild
-E2E_DOCKER=true npx playwright test --project=api tests/resesh/recorder-launch-spacebar.api.spec.ts
+E2E_DOCKER=true npx playwright test --project=api tests/resesh/recorder-launch.api.spec.ts
 ```
 
 The stack runs `cfg-server-disrecord:test`, which the spec builds from dev-tools'
 `workspaces/cfg-server-disrecord` checkout when it is absent or stale. The spec
 starts a recording through core-server, and the worker it launches logs in to
-the stack's Spacebar instance instead of Discord. It checks the launch from outside: the bot logged in, the worker read
-the settings file core-server mounted for it, and the container's user, mounts
-and environment are the ones core-server chose. The start then fails at the
-voice join, because Spacebar's voice gateway refuses the protocol the recorder
-speaks. So the spec proves the launch and nothing after it: capture, mix and
-upload are step 5.
+core-server's own Discord-shaped bot API instead of Discord. It checks the
+launch from outside: the bot logged in, the worker read the settings file
+core-server mounted for it, and the container's user, mounts and environment are
+the ones core-server chose. The start then fails at the voice join, which that
+API leaves unanswered. So the spec proves the launch and nothing after it:
+capture, mix and upload are step 5.
 
 **2. Promote `next` → `main`** by fast-forward. Never a merge button — squash,
 merge commit and rebase-merge all leave the branches permanently unrelated.

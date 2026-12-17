@@ -3,9 +3,9 @@
  *
  * The container reaches Discord in three places: the REST API, the gateway,
  * and the links it posts for people. Each defaults to Discord itself. An
- * operator can point them at a server that speaks the Discord API (a Spacebar
- * instance, say) with `DISRECORD_DISCORD_API_BASE`,
- * `DISRECORD_DISCORD_GATEWAY_URL` and `DISRECORD_DISCORD_WEB_BASE`.
+ * operator can point them at another server that speaks the Discord API with
+ * `DISRECORD_DISCORD_API_BASE`, `DISRECORD_DISCORD_GATEWAY_URL` and
+ * `DISRECORD_DISCORD_WEB_BASE`.
  *
  * ⚠️ The bot token is sent to the API base and to the gateway. Both are as
  * sensitive as the token itself: set them only to a server you would hand the
