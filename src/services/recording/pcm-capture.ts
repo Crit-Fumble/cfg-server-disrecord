@@ -214,6 +214,15 @@ export class PcmCapture {
   }
 
   /**
+   * The wall-clock moment (ms) at 0:00 of the mix, set by whichever comes first: audio, or the first call here. Captions
+   * count from it too, so both start together.
+   */
+  timelineStartMs(): number {
+    this.pad.sessionStartedAtMs ??= Date.now()
+    return this.pad.sessionStartedAtMs
+  }
+
+  /**
    * Current wall-clock byte offset on the shared padded timeline (0 before the
    * first frame). Real-time chunking (#131) windows every speaker at the SAME
    * offset via this value, so they stay mutually aligned — see

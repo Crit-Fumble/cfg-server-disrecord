@@ -80,6 +80,7 @@ export class Capture {
       // merge is left here.
       keywords: settings.keywords,
       keyterms: settings.keyterms,
+      timelineStartMs: () => this.pcm.timelineStartMs(),
       resolveSpeakerName: (userId) => speakerName(p.rest, p.guildId, userId),
       onTranscriptFinal: onTranscript,
       logger: p.logger,

@@ -4,8 +4,8 @@
  * Covers:
  *   - Consent gate: redacted speakers get a single placeholder per turn,
  *     never an open Deepgram stream
- *   - Globalized timestamps: finals are anchored to wall clock, not Deepgram's
- *     silence-suppressed per-stream clock (so captions align to the mp3)
+ *   - A line's times: when its audio was spoken, on the mix's clock, whatever
+ *     time Deepgram took to finish it
  *   - Mid-session consent flip (decline + re-consent)
  *   - Stream lifecycle: streams created on first start, kept open across
  *     silence (cfg-core-server#63), closed only on stop()
@@ -79,8 +79,15 @@ function defaultParams(overrides: Partial<ConstructorParameters<typeof Recording
     deepgramTokenProvider: fakeTokenProvider,
     resolveSpeakerName: jest.fn(async (id: string) => `User-${id}`),
     onTranscriptFinal: jest.fn(),
+    timelineStartMs: startsAtFirstCall(),
     ...overrides,
   }
+}
+
+/** The mix's clock, started by the first call as PcmCapture's is. */
+function startsAtFirstCall(): () => number {
+  let startMs: number | null = null
+  return () => (startMs ??= Date.now())
 }
 
 describe('RecordingSession — consent gate', () => {
@@ -210,37 +217,6 @@ describe('RecordingSession — transcript emission', () => {
     expect(event.words).toHaveLength(2)
   })
 
-  it('anchors finalized timestamps to wall clock, not the Deepgram per-stream clock', async () => {
-    jest.useFakeTimers()
-    try {
-      jest.setSystemTime(1_000_000)
-      const onFinal = jest.fn()
-      const sess = new RecordingSession(defaultParams({ onTranscriptFinal: onFinal }))
-      await sess.onSpeakerStart('u8') // session origin anchored at now
-      jest.setSystemTime(1_000_000 + 50_000) // 50s of wall clock elapses (mostly silence)
-      const fakeStream = fakeStreamRegistry[0]
-      // Deepgram word offsets are tiny (0.2..1.1s) because the socket is
-      // silence-suppressed — anchoring to them would place this utterance at ~0.2s.
-      fakeStream.emit('transcript', {
-        transcript: 'late utterance',
-        isFinal: true,
-        speechFinal: true,
-        words: [
-          { word: 'late', start: 0.2, end: 0.6, confidence: 0.9 },
-          { word: 'utterance', start: 0.7, end: 1.1, confidence: 0.9 },
-        ],
-      })
-      expect(onFinal).toHaveBeenCalledTimes(1)
-      const ev = onFinal.mock.calls[0][0] as TranscriptFinalEvent
-      // Anchored to wall clock: ends ~50s in, starts one utterance-length (0.9s)
-      // earlier — NOT ~0.2s. This is what keeps captions aligned to the mp3.
-      expect(ev.endSec).toBeCloseTo(50, 1)
-      expect(ev.startSec).toBeCloseTo(49.1, 1)
-    } finally {
-      jest.useRealTimers()
-    }
-  })
-
   it('skips empty / non-final transcripts', async () => {
     const onFinal = jest.fn()
     const sess = new RecordingSession(defaultParams({ onTranscriptFinal: onFinal }))
@@ -262,6 +238,75 @@ describe('RecordingSession — transcript emission', () => {
   })
 })
 
+describe('RecordingSession — when a line was said', () => {
+  const START = 1_000_000
+  const word = (text: string, start: number, end: number) => ({ word: text, start, end, confidence: 0.9 })
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(START)
+  })
+  afterEach(() => jest.useRealTimers())
+
+  /** Speak on the n-th stream opened: 20 ms frames, from `fromSec` on the recording's clock, which ends at the last one. */
+  function speak(stream: number, fromSec: number, seconds: number): void {
+    const onAudioSent = (createDeepgramStream as jest.Mock).mock.calls[stream][2]
+    for (let i = 0; i < Math.round(seconds / 0.02); i++) onAudioSent(0.02, START + fromSec * 1000 + i * 20)
+    jest.setSystemTime(START + (fromSec + seconds) * 1000)
+  }
+
+  function finish(stream: number, words: Array<ReturnType<typeof word>>): void {
+    fakeStreamRegistry[stream].emit('transcript', { transcript: words.map((w) => w.word).join(' '), isFinal: true, words })
+  }
+
+  async function startSession(overrides: Parameters<typeof defaultParams>[0] = {}) {
+    const lines: TranscriptFinalEvent[] = []
+    const sess = new RecordingSession(defaultParams({ onTranscriptFinal: (line) => void lines.push(line), ...overrides }))
+    await sess.onSpeakerStart('u1')
+    return { sess, lines }
+  }
+
+  it('ends a line that arrives after the silence wait when the speech ended', async () => {
+    const { lines } = await startSession()
+    speak(0, 50, 2)
+    jest.setSystemTime(START + 53_800)
+    finish(0, [word('late', 0.2, 0.6), word('line', 0.7, 1.9)])
+
+    expect(lines[0].startSec).toBeCloseTo(50.2)
+    expect(lines[0].endSec).toBeCloseTo(51.9)
+  })
+
+  it('ends a line Deepgram finishes mid-speech at its own last word, not at the audio sent since', async () => {
+    const { lines } = await startSession()
+    speak(0, 10, 6)
+    finish(0, [word('first', 0.5, 1), word('sentence', 1.1, 3)])
+
+    expect(lines[0].startSec).toBeCloseTo(10.5)
+    expect(lines[0].endSec).toBeCloseTo(13)
+  })
+
+  it('counts from the new stream when Deepgram closed the one before', async () => {
+    const { sess, lines } = await startSession()
+    speak(0, 0, 5)
+    fakeStreamRegistry[0].emit('close', 1000)
+    await sess.onSpeakerStart('u1')
+    speak(1, 30, 2)
+    finish(1, [word('again', 0.5, 1.5)])
+
+    expect(lines[0].startSec).toBeCloseTo(30.5)
+    expect(lines[0].endSec).toBeCloseTo(31.5)
+  })
+
+  it("counts from the mix's start, not from the speaker's", async () => {
+    const { lines } = await startSession({ timelineStartMs: () => START - 20_000 })
+    speak(0, 0, 2)
+    finish(0, [word('hello', 0, 1)])
+
+    expect(lines[0].startSec).toBeCloseTo(20)
+    expect(lines[0].endSec).toBeCloseTo(21)
+  })
+})
+
 describe('RecordingSession — transcription disabled', () => {
   it('does not open a Deepgram stream when the token provider is null', async () => {
     const sess = new RecordingSession(defaultParams({ deepgramTokenProvider: null }))
@@ -272,7 +317,7 @@ describe('RecordingSession — transcription disabled', () => {
 
 describe('RecordingSession — the audio sent', () => {
   /** Tell the session the n-th stream it opened put this many seconds on the wire. */
-  const sent = (stream: number, seconds: number) => (createDeepgramStream as jest.Mock).mock.calls[stream][2](seconds)
+  const sent = (stream: number, seconds: number) => (createDeepgramStream as jest.Mock).mock.calls[stream][2](seconds, Date.now())
 
   it('adds up the seconds by speaker, and starts again once taken', async () => {
     const sess = new RecordingSession(defaultParams())

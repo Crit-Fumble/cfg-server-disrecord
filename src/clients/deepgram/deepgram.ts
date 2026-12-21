@@ -55,8 +55,11 @@ const KEEPALIVE_INTERVAL_MS = 4_000
 /** Every stream is linear16: two bytes a sample. */
 const BYTES_PER_SAMPLE = 2
 
-/** Told the seconds of each audio frame as it goes on the wire. Deepgram bills what it was sent, so this is the meter. */
-export type AudioSentListener = (seconds: number) => void
+/**
+ * Told the seconds of each audio frame as it goes on the wire, and when that frame was handed to `send()`, which is
+ * earlier when it waited for the socket to open. Deepgram bills what it was sent, so this is the meter.
+ */
+export type AudioSentListener = (seconds: number, arrivedAtMs: number) => void
 
 /**
  * Max bytes of PCM we'll buffer while the WebSocket is still CONNECTING.
@@ -96,7 +99,7 @@ export class DeepgramStreamingClient extends EventEmitter {
    * entirely, which is exactly the symptom we hit in the Phase A test
    * pass: "short phrases being lost, long lag after the first line."
    */
-  private connectBuffer: Buffer[] = []
+  private connectBuffer: Array<{ pcm: Buffer; arrivedAtMs: number }> = []
   private connectBufferBytes = 0
 
   constructor(
@@ -221,22 +224,22 @@ export class DeepgramStreamingClient extends EventEmitter {
       // CONNECTING (or not yet initialized) — buffer for drain on 'open'.
       // Enforce the byte cap by dropping oldest frames when over budget,
       // so a wedged handshake can't leak memory forever.
-      this.connectBuffer.push(pcmBuffer)
+      this.connectBuffer.push({ pcm: pcmBuffer, arrivedAtMs: Date.now() })
       this.connectBufferBytes += pcmBuffer.length
       while (this.connectBufferBytes > MAX_CONNECT_BUFFER_BYTES && this.connectBuffer.length > 1) {
         const dropped = this.connectBuffer.shift()!
-        this.connectBufferBytes -= dropped.length
+        this.connectBufferBytes -= dropped.pcm.length
       }
       return
     }
-    this.sendAudio(this.ws, pcmBuffer)
+    this.sendAudio(this.ws, pcmBuffer, Date.now())
   }
 
   /** The one way audio reaches the socket: a frame that is dropped before here was never sent, so it is not metered. */
-  private sendAudio(ws: WebSocket, pcmBuffer: Buffer): void {
+  private sendAudio(ws: WebSocket, pcmBuffer: Buffer, arrivedAtMs: number): void {
     ws.send(pcmBuffer)
     const bytesPerSecond = (this.options.sampleRate ?? 48_000) * (this.options.channels ?? 1) * BYTES_PER_SAMPLE
-    this.onAudioSent(pcmBuffer.length / bytesPerSecond)
+    this.onAudioSent(pcmBuffer.length / bytesPerSecond, arrivedAtMs)
   }
 
   /**
@@ -251,8 +254,8 @@ export class DeepgramStreamingClient extends EventEmitter {
     const frames = this.connectBuffer
     this.connectBuffer = []
     this.connectBufferBytes = 0
-    for (const frame of frames) {
-      this.sendAudio(this.ws, frame)
+    for (const { pcm, arrivedAtMs } of frames) {
+      this.sendAudio(this.ws, pcm, arrivedAtMs)
     }
   }
 

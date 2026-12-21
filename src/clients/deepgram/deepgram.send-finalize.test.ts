@@ -22,7 +22,7 @@
  * kept separate to keep each file focused on one concern.
  */
 
-import { DeepgramStreamingClient } from '@/clients/deepgram/deepgram.js'
+import { DeepgramStreamingClient, type AudioSentListener } from '@/clients/deepgram/deepgram.js'
 
 let mockWsInstance: any
 
@@ -58,7 +58,7 @@ jest.mock('ws', () => {
   }
 })
 
-function makeClient(onAudioSent?: (seconds: number) => void): DeepgramStreamingClient {
+function makeClient(onAudioSent?: AudioSentListener): DeepgramStreamingClient {
   return new DeepgramStreamingClient(() => ({ value: 'test-key', scheme: 'Token' }), { model: 'nova-3' }, onAudioSent)
 }
 
@@ -98,6 +98,27 @@ describe('DeepgramStreamingClient.send()', () => {
       [4, 5, 6],
       [7, 8, 9],
     ])
+  })
+
+  it('reports each frame with when it was heard, not when the socket opened', async () => {
+    const clock = jest.spyOn(Date, 'now')
+    try {
+      const sent: number[] = []
+      const client = makeClient((_seconds, arrivedAtMs) => sent.push(arrivedAtMs))
+      const connectPromise = client.connect()
+      await Promise.resolve()
+      clock.mockReturnValue(1_000)
+      client.send(Buffer.from([1, 2]))
+      clock.mockReturnValue(1_800)
+      mockWsInstance.open()
+      await connectPromise
+      clock.mockReturnValue(1_820)
+      client.send(Buffer.from([3, 4]))
+
+      expect(sent).toEqual([1_000, 1_820])
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('sends directly to the socket once OPEN', async () => {

@@ -19,6 +19,7 @@ import type { DeepgramStreamOptions } from '@/types/deepgram.js'
 import type { Logger } from '@/clients/logger/logger.js'
 import { DEEPGRAM_STREAM_TUNING, OPUS_SAMPLE_RATE } from '@/config/deepgram-stream.js'
 import { Redactions } from '@/services/recording/recording-session/redactions.js'
+import { SpokenTimeline } from '@/services/recording/recording-session/spoken-timeline.js'
 import { FinalizeTimers } from '@/services/recording/recording-session/finalize-timers.js'
 
 export interface RecordingSessionParams {
@@ -34,6 +35,8 @@ export interface RecordingSessionParams {
   language?: string
   keywords?: string[]
   keyterms?: string[]
+  /** The wall-clock moment (ms) at 0:00 of the mixed audio, which every caption counts from. The first call may set it. */
+  timelineStartMs: () => number
   /** Resolve a Discord user ID to a display name. Cached per-session. */
   resolveSpeakerName: (userId: string) => Promise<string>
   /** Called once per finalized transcript (consented + redacted placeholders). */
@@ -70,6 +73,7 @@ export class RecordingSession {
   private readonly language: string
   private readonly keywords: string[]
   private readonly keyterms: string[]
+  private readonly timelineStartMs: () => number
   private readonly resolveSpeakerName: (userId: string) => Promise<string>
   private readonly onTranscriptFinal: (event: TranscriptFinalEvent) => void | Promise<void>
   private readonly consentedUserIds: Set<string> | null
@@ -85,14 +89,13 @@ export class RecordingSession {
   /** Each speaker's Finalize after a silence, or when another speaker takes the floor. */
   private readonly finalizeTimers: FinalizeTimers
 
-  private sessionStartedAtMs: number | null = null
-
   constructor(params: RecordingSessionParams) {
     this.deepgramTokenProvider = params.deepgramTokenProvider
     this.deepgramModel = params.deepgramModel ?? 'nova-3'
     this.language = params.language ?? 'en'
     this.keywords = params.keywords ?? []
     this.keyterms = params.keyterms ?? []
+    this.timelineStartMs = params.timelineStartMs
     this.resolveSpeakerName = params.resolveSpeakerName
     this.onTranscriptFinal = params.onTranscriptFinal
     this.consentedUserIds = params.consentedUserIds ?? null
@@ -100,17 +103,9 @@ export class RecordingSession {
     this.finalizeTimers = new FinalizeTimers({ stream: (userId) => this.speakerStreams.get(userId), logger: this.logger })
   }
 
-  /** Wall-clock anchor for all caption startSec values, lazily set. */
-  private getSessionStartedAtMs(): number {
-    if (this.sessionStartedAtMs === null) {
-      this.sessionStartedAtMs = Date.now()
-    }
-    return this.sessionStartedAtMs
-  }
-
-  /** Seconds since the session's wall-clock anchor. */
+  /** Seconds since 0:00 of the mix. */
   private nowSec(): number {
-    return (Date.now() - this.getSessionStartedAtMs()) / 1000
+    return (Date.now() - this.timelineStartMs()) / 1000
   }
 
   /**
@@ -169,12 +164,14 @@ export class RecordingSession {
       keywords: this.keywords.length > 0 ? this.keywords : undefined,
       keyterms: this.keyterms.length > 0 ? this.keyterms : undefined,
     }
-    const deepgramStream = createDeepgramStream(this.deepgramTokenProvider, options, (seconds) => {
+    const timeline = new SpokenTimeline()
+    const deepgramStream = createDeepgramStream(this.deepgramTokenProvider, options, (seconds, arrivedAtMs) => {
+      timeline.sent(seconds, arrivedAtMs)
       this.sentSeconds.set(userId, (this.sentSeconds.get(userId) ?? 0) + seconds)
     })
 
     this.speakerStreams.set(userId, deepgramStream)
-    this.getSessionStartedAtMs()
+    this.timelineStartMs()
 
     if (!this.speakerNames.has(userId)) {
       this.speakerNames.set(userId, await this.resolveSpeakerName(userId))
@@ -189,30 +186,17 @@ export class RecordingSession {
       // since UtteranceEnd needs them (clients/deepgram/deepgram.ts), and they are dropped.
       if (!ev.isFinal) return
 
-      // Anchor each final to WALL CLOCK at arrival — NOT Deepgram's per-stream
-      // word offsets. Those offsets count only audio STREAMED on the socket,
-      // which is silence-suppressed: we hold the WS open with keepalives and
-      // send only speech frames, so the Deepgram clock drifts ever further
-      // behind real time as silence accumulates. The mixed mp3, by contrast, is
-      // silence-PADDED to wall clock — so using the Deepgram clock for global
-      // placement piles captions into the early audio and starves the tail
-      // (a long session's captions stop well short of its end, and the final
-      // mp3 parts get no VTT). The final lands shortly after
-      // the speech, so `now` ≈ utterance end; subtract the utterance's own
-      // length for its start. Matches the wall-clock basis the redacted path
-      // (onSpeakerStart / onSpeakerEnd) already uses.
-      const nowSec = this.nowSec()
-      const utteranceDurationSec =
-        ev.words.length > 0 ? Math.max(0, ev.words[ev.words.length - 1].end - ev.words[0].start) : 0
-      const globalStartSec = Math.max(0, nowSec - utteranceDurationSec)
+      const startMs = this.timelineStartMs()
+      const spoken = timeline.spanOf(ev.words) ?? { startMs: Date.now(), endMs: Date.now() }
+      const startSec = Math.max(0, (spoken.startMs - startMs) / 1000)
 
       void this.emit({
         speakerId: userId,
         speakerName,
         transcript: ev.transcript,
         isRedacted: false,
-        startSec: globalStartSec,
-        endSec: Math.max(nowSec, globalStartSec + 0.1),
+        startSec,
+        endSec: Math.max((spoken.endMs - startMs) / 1000, startSec + 0.1),
         words: ev.words,
       })
     })
