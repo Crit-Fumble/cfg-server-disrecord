@@ -33,12 +33,12 @@
     "@discordjs/voice": "^0.19.2",
     "@fastify/rate-limit": "^11.3.0",
     "discord.js": "^14.28.1",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "libsodium-wrappers": "^0.8.4",
     "pino": "^10.4.0",
     "tweetnacl": "^1.0.3",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@swc/core": "^1.16.30",
